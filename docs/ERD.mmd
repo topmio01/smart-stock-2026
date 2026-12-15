@@ -1,0 +1,387 @@
+erDiagram
+  USERS ||--o{ USER_ROLES : has
+  ROLES ||--o{ USER_ROLES : assigned
+  ROLES ||--o{ ROLE_PERMISSIONS : grants
+  PERMISSIONS ||--o{ ROLE_PERMISSIONS : included
+  USERS ||--o{ USER_WAREHOUSES : scoped_to
+  WAREHOUSES ||--o{ USER_WAREHOUSES : grants_access
+  USERS ||--o{ REFRESH_TOKENS : owns
+  USERS ||--o{ LOGIN_HISTORY : creates
+
+  CATEGORIES o|--o{ CATEGORIES : parent_of
+  CATEGORIES ||--o{ PRODUCTS : classifies
+  BRANDS o|--o{ PRODUCTS : brands
+  UNITS ||--o{ PRODUCTS : measures
+  PRODUCTS ||--o{ PRODUCT_IMAGES : has
+  PRODUCTS ||--o{ PRODUCT_SUPPLIERS : sourced_from
+  SUPPLIERS ||--o{ PRODUCT_SUPPLIERS : supplies
+
+  WAREHOUSES ||--o{ WAREHOUSE_LOCATIONS : contains
+  WAREHOUSES ||--o{ STOCK_DOCUMENTS : destination_for
+  USERS ||--o{ STOCK_DOCUMENTS : creates
+  USERS o|--o{ STOCK_DOCUMENTS : approves
+  STOCK_DOCUMENTS ||--|{ STOCK_DOCUMENT_ITEMS : contains
+  PRODUCTS ||--o{ STOCK_DOCUMENT_ITEMS : item_product
+  WAREHOUSE_LOCATIONS o|--o{ STOCK_DOCUMENT_ITEMS : stored_at
+  INVENTORY_LOTS o|--o{ STOCK_DOCUMENT_ITEMS : references_lot
+  INVENTORY_SERIALS o|--o{ STOCK_DOCUMENT_ITEMS : references_serial
+
+  PRODUCTS ||--o{ INVENTORY_BALANCES : balanced_for
+  WAREHOUSES ||--o{ INVENTORY_BALANCES : held_in
+  WAREHOUSE_LOCATIONS ||--o{ INVENTORY_BALANCES : located_at
+  INVENTORY_LOTS o|--o{ INVENTORY_BALANCES : dimension
+  INVENTORY_SERIALS o|--o{ INVENTORY_BALANCES : dimension
+  PRODUCTS ||--o{ INVENTORY_LOTS : lot_tracked
+  PRODUCTS ||--o{ INVENTORY_SERIALS : serial_tracked
+  WAREHOUSES ||--o{ INVENTORY_SERIALS : current_warehouse
+  WAREHOUSE_LOCATIONS o|--o{ INVENTORY_SERIALS : current_location
+
+  STOCK_DOCUMENT_ITEMS ||--o{ STOCK_MOVEMENTS : posts
+  PRODUCTS ||--o{ STOCK_MOVEMENTS : movement_product
+  WAREHOUSES ||--o{ STOCK_MOVEMENTS : movement_warehouse
+  WAREHOUSE_LOCATIONS o|--o{ STOCK_MOVEMENTS : movement_location
+  INVENTORY_LOTS o|--o{ STOCK_MOVEMENTS : movement_lot
+  INVENTORY_SERIALS o|--o{ STOCK_MOVEMENTS : movement_serial
+  USERS ||--o{ STOCK_MOVEMENTS : actor
+  STOCK_MOVEMENTS o|--o{ STOCK_MOVEMENTS : reversed_by
+
+  STOCK_DOCUMENTS ||--o| STOCK_TRANSFERS : transfer_document
+  WAREHOUSES ||--o{ STOCK_TRANSFERS : source
+  WAREHOUSES ||--o{ STOCK_TRANSFERS : destination
+  STOCK_TRANSFERS ||--|{ STOCK_TRANSFER_ITEMS : contains
+  STOCK_DOCUMENT_ITEMS o|--o| STOCK_TRANSFER_ITEMS : transfer_line
+  USERS o|--o{ STOCK_TRANSFERS : receives
+
+  WAREHOUSES ||--o{ STOCK_COUNTS : counted_at
+  STOCK_COUNTS ||--|{ STOCK_COUNT_ITEMS : contains
+  PRODUCTS ||--o{ STOCK_COUNT_ITEMS : count_product
+  WAREHOUSE_LOCATIONS o|--o{ STOCK_COUNT_ITEMS : count_location
+  INVENTORY_LOTS o|--o{ STOCK_COUNT_ITEMS : count_lot
+  INVENTORY_SERIALS o|--o{ STOCK_COUNT_ITEMS : count_serial
+
+  USERS ||--o{ NOTIFICATIONS : receives
+  USERS ||--o{ AUDIT_LOGS : actor
+
+  USERS {
+    bigint id PK
+    varchar email UK
+    varchar password_hash
+    varchar display_name
+    enum status
+    datetime created_at
+    datetime updated_at
+    datetime deleted_at
+  }
+  ROLES {
+    bigint id PK
+    varchar code UK
+    varchar name
+    boolean is_system
+  }
+  PERMISSIONS {
+    bigint id PK
+    varchar code UK
+    varchar description
+  }
+  USER_ROLES {
+    bigint user_id PK,FK
+    bigint role_id PK,FK
+  }
+  ROLE_PERMISSIONS {
+    bigint role_id PK,FK
+    bigint permission_id PK,FK
+  }
+  USER_WAREHOUSES {
+    bigint user_id PK,FK
+    bigint warehouse_id PK,FK
+    bigint granted_by FK
+    datetime created_at
+  }
+  REFRESH_TOKENS {
+    bigint id PK
+    bigint user_id FK
+    char token_hash UK
+    char family_id
+    datetime expires_at
+    datetime consumed_at
+    datetime revoked_at
+    datetime created_at
+  }
+  LOGIN_HISTORY {
+    bigint id PK
+    bigint user_id FK
+    varchar outcome
+    varchar ip_hash
+    datetime created_at
+  }
+  CATEGORIES {
+    bigint id PK
+    bigint parent_id FK
+    varchar code UK
+    varchar name
+    varchar status
+    datetime deleted_at
+  }
+  BRANDS {
+    bigint id PK
+    varchar code UK
+    varchar name
+    varchar logo_key
+    varchar status
+    datetime deleted_at
+  }
+  SUPPLIERS {
+    bigint id PK
+    varchar code UK
+    varchar company_name
+    varchar email
+    decimal credit_term_days
+    varchar status
+    datetime deleted_at
+  }
+  UNITS {
+    bigint id PK
+    varchar code UK
+    varchar name
+    decimal base_factor
+    varchar status
+    datetime deleted_at
+  }
+  PRODUCTS {
+    bigint id PK
+    varchar sku UK
+    varchar barcode UK
+    varchar name
+    bigint category_id FK
+    bigint brand_id FK
+    bigint unit_id FK
+    enum tracking_type
+    decimal cost_price
+    decimal selling_price
+    decimal minimum_stock
+    decimal maximum_stock
+    decimal reorder_point
+    varchar status
+    datetime deleted_at
+  }
+  PRODUCT_IMAGES {
+    bigint id PK
+    bigint product_id FK
+    varchar storage_key
+    int sort_order
+    datetime created_at
+  }
+  PRODUCT_SUPPLIERS {
+    bigint product_id PK,FK
+    bigint supplier_id PK,FK
+    varchar supplier_sku
+    decimal last_cost
+  }
+  WAREHOUSES {
+    bigint id PK
+    varchar code UK
+    varchar name
+    varchar address
+    varchar contact_person
+    varchar phone
+    varchar status
+    datetime deleted_at
+  }
+  WAREHOUSE_LOCATIONS {
+    bigint id PK
+    bigint warehouse_id FK
+    varchar code
+    varchar zone
+    varchar rack
+    varchar shelf
+    varchar bin
+    varchar status
+  }
+  INVENTORY_LOTS {
+    bigint id PK
+    bigint product_id FK
+    varchar lot_number
+    date manufactured_on
+    date expires_on
+    datetime created_at
+  }
+  INVENTORY_SERIALS {
+    bigint id PK
+    bigint product_id FK
+    varchar serial_number
+    enum status
+    bigint warehouse_id FK
+    bigint location_id FK
+    datetime created_at
+    datetime updated_at
+  }
+  INVENTORY_BALANCES {
+    bigint id PK
+    bigint product_id FK
+    bigint warehouse_id FK
+    bigint location_id FK
+    bigint lot_id FK
+    bigint serial_id FK
+    varchar dimension_key
+    decimal quantity_on_hand
+    decimal quantity_reserved
+    decimal average_unit_cost
+    decimal inventory_value
+    datetime updated_at
+  }
+  STOCK_DOCUMENTS {
+    bigint id PK
+    varchar document_no UK
+    enum document_type
+    enum status
+    bigint warehouse_id FK
+    bigint supplier_id FK
+    bigint created_by FK
+    bigint approved_by FK
+    datetime transaction_at
+    datetime submitted_at
+    datetime approved_at
+    datetime created_at
+    datetime updated_at
+  }
+  STOCK_DOCUMENT_ITEMS {
+    bigint id PK
+    bigint document_id FK
+    int line_no
+    bigint product_id FK
+    bigint location_id FK
+    bigint lot_id FK
+    bigint serial_id FK
+    decimal quantity
+    decimal unit_cost
+    decimal line_value
+    varchar reason_code
+  }
+  STOCK_MOVEMENTS {
+    bigint id PK
+    bigint document_id FK
+    bigint document_item_id FK
+    bigint product_id FK
+    bigint warehouse_id FK
+    bigint location_id FK
+    bigint lot_id FK
+    bigint serial_id FK
+    bigint actor_id FK
+    bigint reversal_of_id FK
+    enum movement_type
+    decimal quantity_delta
+    decimal balance_before
+    decimal balance_after
+    decimal unit_cost
+    decimal value_delta
+    datetime occurred_at
+    datetime created_at
+  }
+  STOCK_TRANSFERS {
+    bigint id PK
+    bigint document_id FK
+    bigint source_warehouse_id FK
+    bigint destination_warehouse_id FK
+    bigint received_by FK
+    datetime dispatched_at
+    datetime received_at
+  }
+  STOCK_TRANSFER_ITEMS {
+    bigint id PK
+    bigint transfer_id FK
+    bigint document_item_id FK
+    decimal dispatched_quantity
+    decimal received_quantity
+    decimal unit_cost
+  }
+  STOCK_COUNTS {
+    bigint id PK
+    varchar document_no UK
+    bigint warehouse_id FK
+    enum status
+    bigint created_by FK
+    bigint approved_by FK
+    datetime snapshot_at
+    datetime approved_at
+  }
+  STOCK_COUNT_ITEMS {
+    bigint id PK
+    bigint count_id FK
+    bigint product_id FK
+    bigint location_id FK
+    bigint lot_id FK
+    bigint serial_id FK
+    decimal system_quantity
+    decimal counted_quantity
+    decimal variance_quantity
+    bigint movement_watermark
+    varchar reason
+  }
+  NOTIFICATIONS {
+    bigint id PK
+    bigint user_id FK
+    varchar type
+    enum severity
+    json payload
+    datetime read_at
+    datetime created_at
+  }
+  AUDIT_LOGS {
+    bigint id PK
+    bigint actor_id FK
+    varchar action
+    varchar resource_type
+    varchar resource_id
+    json before_summary
+    json after_summary
+    varchar request_id
+    datetime created_at
+  }
+  SYSTEM_SETTINGS {
+    bigint id PK
+    varchar setting_key UK
+    json setting_value
+    bigint updated_by FK
+    datetime updated_at
+  }
+  DOCUMENT_SEQUENCES {
+    bigint id PK
+    varchar document_type
+    bigint warehouse_id FK
+    varchar period_key
+    bigint next_value
+    datetime updated_at
+  }
+  OUTBOX_EVENTS {
+    bigint id PK
+    varchar event_type
+    varchar aggregate_type
+    varchar aggregate_id
+    json payload
+    datetime occurred_at
+    datetime published_at
+    int attempts
+  }
+  IDEMPOTENCY_KEYS {
+    bigint id PK
+    varchar key_hash UK
+    bigint actor_id
+    varchar request_hash
+    int response_status
+    json response_body
+    datetime expires_at
+    datetime created_at
+  }
+
+%% ERD notes:
+%% - All IDs are BIGINT internally; API exposes IDs as decimal strings unless coordination selects UUID.
+%% - All monetary and quantity fields are DECIMAL, never FLOAT/DOUBLE. SQL names are snake_case.
+%% - Movement and audit tables are append-only. Corrections add reversal movements; no update/delete API exists.
+%% - Inventory balance unique identity is product_id + warehouse_id + normalized location/lot/serial keys.
+%%   Use generated non-null normalized key columns (or a verified equivalent) to enforce uniqueness for nullable dimensions.
+%% - Warehouse location code is unique within warehouse; zone/rack/shelf/bin are nullable path labels on that row.
+%% - Only mutable master entities use deleted_at soft deletion. Historical references remain valid.
+%% - Transfer lifecycle is represented by STOCK_DOCUMENTS(document_type=TRANSFER) and STOCK_TRANSFERS details.
+%% - Document sequence uniqueness: (document_type, warehouse_id, period_key); allocation occurs transactionally.
+%% - Idempotency stores hashed keys and request fingerprints; never store bearer/refresh tokens.
+%% - OUTBOX_EVENTS is written with the business transaction; a worker publishes after commit and retries delivery.

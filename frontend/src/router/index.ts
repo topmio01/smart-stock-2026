@@ -1,0 +1,61 @@
+import { createRouter, createWebHistory, type RouteRecordRaw } from 'vue-router'
+import { useAuthStore } from '../stores/auth'
+import AppLayout from '../layouts/AppLayout.vue'
+import LoginView from '../views/LoginView.vue'
+import DashboardView from '../views/DashboardView.vue'
+import ProductsView from '../views/ProductsView.vue'
+import MasterDataView from '../views/MasterDataView.vue'
+import DocumentsView from '../views/DocumentsView.vue'
+import ReportsView from '../views/ReportsView.vue'
+import ScannerView from '../views/ScannerView.vue'
+import AccessDeniedView from '../views/AccessDeniedView.vue'
+import NotFoundView from '../views/NotFoundView.vue'
+import UsersView from '../views/UsersView.vue'
+import SettingsView from '../views/SettingsView.vue'
+
+const routes: RouteRecordRaw[] = [
+  { path: '/login', name: 'login', component: LoginView, meta: { public: true, title: 'loginTitle' } },
+  { path: '/403', name: 'forbidden', component: AccessDeniedView, meta: { public: true, title: 'forbidden' } },
+  {
+    path: '/', component: AppLayout, meta: { title: 'dashboard' }, children: [
+      { path: '', redirect: { name: 'dashboard' } },
+      { path: 'dashboard', name: 'dashboard', component: DashboardView, meta: { permission: 'dashboard.read', title: 'dashboard' } },
+      { path: 'products', name: 'products', component: ProductsView, meta: { permission: 'products.read', title: 'products' } },
+      { path: 'categories', name: 'categories', component: MasterDataView, props: { resource: 'categories' }, meta: { permission: 'categories.read', title: 'categories' } },
+      { path: 'brands', name: 'brands', component: MasterDataView, props: { resource: 'brands' }, meta: { permission: 'brands.read', title: 'brands' } },
+      { path: 'suppliers', name: 'suppliers', component: MasterDataView, props: { resource: 'suppliers' }, meta: { permission: 'suppliers.read', title: 'suppliers' } },
+      { path: 'units', name: 'units', component: MasterDataView, props: { resource: 'units' }, meta: { permission: 'units.read', title: 'unit' } },
+      { path: 'warehouses', name: 'warehouses', component: MasterDataView, props: { resource: 'warehouses' }, meta: { permission: 'warehouses.read', title: 'warehouses' } },
+      { path: 'stock-in', name: 'stock-in', component: DocumentsView, props: { documentType: 'stock-in' }, meta: { permission: 'stock-in.read', title: 'stockIn' } },
+      { path: 'stock-out', name: 'stock-out', component: DocumentsView, props: { documentType: 'stock-out' }, meta: { permission: 'stock-out.read', title: 'stockOut' } },
+      { path: 'transfers', name: 'transfers', component: DocumentsView, props: { documentType: 'transfers' }, meta: { permission: 'transfers.read', title: 'transfers' } },
+      { path: 'stock-count', name: 'stock-count', component: DocumentsView, props: { documentType: 'stock-counts' }, meta: { permission: 'stock-count.read', title: 'stockCount' } },
+      { path: 'movements', name: 'movements', component: DocumentsView, props: { documentType: 'movements' }, meta: { permission: 'inventory.read', title: 'movements' } },
+      { path: 'reports', name: 'reports', component: ReportsView, meta: { permission: 'reports.read', title: 'reports' } },
+      { path: 'scanner', name: 'scanner', component: ScannerView, meta: { permission: 'products.read', title: 'scanBarcode' } },
+      { path: 'users', name: 'users', component: UsersView, meta: { permission: 'users.read', title: 'users' } },
+      { path: 'settings', name: 'settings', component: SettingsView, meta: { permission: 'settings.read', title: 'settings' } },
+    ],
+  },
+  { path: '/:pathMatch(.*)*', name: 'not-found', component: NotFoundView, meta: { public: true, title: 'pageNotFound' } },
+]
+
+export const router = createRouter({ history: createWebHistory(), routes })
+
+router.beforeEach(async (to) => {
+  if (to.meta.public) {
+    if (to.name === 'login') {
+      const auth = useAuthStore()
+      await auth.initialize()
+      if (auth.isAuthenticated) return { name: 'dashboard' }
+    }
+    return true
+  }
+
+  const auth = useAuthStore()
+  await auth.initialize()
+  if (!auth.isAuthenticated) return { name: 'login', query: { redirect: to.fullPath } }
+  const permission = to.meta.permission
+  if (permission && !auth.hasPermission(permission)) return { name: 'forbidden' }
+  return true
+})

@@ -1,0 +1,19 @@
+{
+  "name": "smart-stock",
+  "private": true,
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "workspaces": [
+    "frontend",
+    "backend"
+  ],
+  "scripts": {
+    "dev": "docker compose up --build",
+    "ports:check": "node scripts/check-ports.mjs",
+    "compose:config": "docker compose config --quiet",
+    "build": "npm run build --workspaces --if-present",
+    "lint": "npm run lint --workspaces --if-present",
+    "typecheck": "npm run typecheck --workspace=@smart-stock/backend && npm exec --workspace=frontend -- vue-tsc -b --pretty"
+  }
+}

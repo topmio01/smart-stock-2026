@@ -1,0 +1,24 @@
+# Local credentials
+.env
+.env.*
+!.env.example
+/.dev-certs/
+
+# Dependencies, build output, and test artifacts
+node_modules/
+**/node_modules/
+dist/
+coverage/
+playwright-report/
+test-results/
+
+# Local database files and logs
+*.log
+mysql-data/
+redis-data/
+
+# Editor and operating system files
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
