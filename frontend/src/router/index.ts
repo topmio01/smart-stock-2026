@@ -12,6 +12,7 @@ import AccessDeniedView from '../views/AccessDeniedView.vue'
 import NotFoundView from '../views/NotFoundView.vue'
 import UsersView from '../views/UsersView.vue'
 import SettingsView from '../views/SettingsView.vue'
+import RolePermissionsView from '../views/RolePermissionsView.vue'
 
 const routes: RouteRecordRaw[] = [
   { path: '/login', name: 'login', component: LoginView, meta: { public: true, title: 'loginTitle' } },
@@ -34,6 +35,9 @@ const routes: RouteRecordRaw[] = [
       { path: 'reports', name: 'reports', component: ReportsView, meta: { permission: 'reports.read', title: 'reports' } },
       { path: 'scanner', name: 'scanner', component: ScannerView, meta: { permission: 'products.read', title: 'scanBarcode' } },
       { path: 'users', name: 'users', component: UsersView, meta: { permission: 'users.read', title: 'users' } },
+      { path: 'users/new', name: 'user-create', component: UsersView, meta: { permission: 'users.manage', title: 'addUser' } },
+      { path: 'roles/permissions', name: 'role-permissions', component: RolePermissionsView, meta: { permission: 'users.manage', title: 'rolePermissions' } },
+      { path: 'role-permissions', name: 'role-permissions-alias', component: RolePermissionsView, meta: { permission: 'users.manage', title: 'rolePermissions' } },
       { path: 'settings', name: 'settings', component: SettingsView, meta: { permission: 'settings.read', title: 'settings' } },
     ],
   },

@@ -7,6 +7,7 @@ import { createLocationItemRouter, createLocationRouter, createMasterDataRouter 
 import { createInventoryRouter, stockInRouter, stockOutRouter } from './inventory.routes';
 import { createCountsRouter, createTransfersRouter } from './transfers-counts.routes.js';
 import { createDashboardRouter, createNotificationsRouter, createReportsRouter } from './phase5.routes.js';
+import { createUsersRouter } from './users.routes.js';
 
 type RateLimiters = ReturnType<typeof createRateLimiters>;
 
@@ -30,6 +31,7 @@ export function createApiRouter(authService: AuthService, limiters: RateLimiters
   router.use('/dashboard', createDashboardRouter());
   router.use('/reports', createReportsRouter());
   router.use('/notifications', createNotificationsRouter());
+  router.use('/users', createUsersRouter());
   return router;
 }
 

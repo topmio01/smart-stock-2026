@@ -25,7 +25,9 @@ const english = {
   movements: "Movements",
   reports: "Reports",
   administration: "Administration",
-  users: "Users & Access",
+    users: "Users & Access",
+    addUser: "Add user",
+  rolePermissions: "Role permissions",
   settings: "Settings",
   search: "Search products, SKU or barcode",
   notifications: "Notifications",
@@ -309,6 +311,7 @@ const thai: Record<keyof typeof english, string> = {
   },
 };
 const thaiPhase = {
+  addUser: 'เพิ่มผู้ใช้',
   units: "หน่วยนับ",
   maximumStock: "สต็อกสูงสุด",
   productImages: "รูปภาพสินค้า",

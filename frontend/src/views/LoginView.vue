@@ -10,7 +10,7 @@ import {
   SafetyCertificateOutlined,
   UserOutlined,
 } from '@ant-design/icons-vue'
-import { message, type Rule } from 'ant-design-vue'
+import { message } from 'ant-design-vue'
 import { useAuthStore } from '../stores/auth'
 import { useUiStore } from '../stores/ui'
 import { useI18n } from '../utils/i18n'
@@ -23,7 +23,7 @@ const { t } = useI18n()
 
 const error = ref('')
 const form = reactive({ email: '', password: '' })
-const rules: Record<string, Rule[]> = {
+const rules = {
   email: [
     { required: true, message: t('validationRequired'), trigger: 'blur' },
     { type: 'email', message: 'Please enter a valid email address.', trigger: ['blur', 'change'] },

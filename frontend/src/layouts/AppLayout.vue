@@ -5,7 +5,7 @@ import type { Component } from 'vue'
 import {
   Bell, Boxes, ChartColumn, ChevronLeft, ChevronRight, ClipboardList, Command,
   FileInput, FileOutput, History, LayoutDashboard, LogOut, Menu, Moon, Package,
-  ScanLine, Search, Settings2, Sun, Truck, Users, Warehouse as WarehouseIcon, X,
+  KeyRound, ScanLine, Settings2, Sun, Truck, UserPlus, Users, Warehouse as WarehouseIcon, X,
 } from '@lucide/vue'
 import { message } from 'ant-design-vue'
 import StatePanel from '../components/StatePanel.vue'
@@ -24,7 +24,6 @@ const ui = useUiStore()
 const route = useRoute()
 const router = useRouter()
 const { t } = useI18n()
-const searchText = ref('')
 const notificationOpen = ref(false)
 
 const groups = computed<NavGroup[]>(() => [
@@ -48,19 +47,14 @@ const groups = computed<NavGroup[]>(() => [
   { label: 'reports', links: [{ name: 'reports', label: 'reports', permission: 'reports.read', icon: ChartColumn }] },
   { label: 'administration', links: [
     { name: 'users', label: 'users', permission: 'users.read', icon: Users },
+    { name: 'user-create', label: 'addUser', permission: 'users.manage', icon: UserPlus },
+    { name: 'role-permissions', label: 'rolePermissions', permission: 'users.manage', icon: KeyRound },
     { name: 'settings', label: 'settings', permission: 'settings.read', icon: Settings2 },
   ] },
 ])
 const visibleGroups = computed(() => groups.value.map((group) => ({ ...group, links: group.links.filter((item) => auth.hasPermission(item.permission)) })).filter((group) => group.links.length))
 const activeTitle = computed(() => String(route.meta.title || 'dashboard') as TranslationKey)
 const initials = computed(() => auth.user?.fullName.split(/\s+/).map((part) => part[0]).slice(0, 2).join('').toUpperCase() || 'SS')
-
-function navigateSearch() {
-  const q = searchText.value.trim()
-  if (!q) return
-  void router.push({ name: 'products', query: { q } })
-  ui.mobileNavOpen = false
-}
 
 async function signOut() {
   try {
@@ -103,7 +97,6 @@ watch(() => ui.isDark, (dark) => document.documentElement.classList.toggle('dark
       <a-layout-header class="topbar">
         <div class="topbar-leading"><a-button class="mobile-only" type="text" :aria-label="t('sidebarExpand')" @click="ui.mobileNavOpen = !ui.mobileNavOpen"><Menu :size="20" /></a-button><div class="breadcrumb"><span>{{ t('brand') }}</span><span>/</span><strong>{{ t(activeTitle) }}</strong></div></div>
         <div class="topbar-tools">
-          <a-input-search v-model:value="searchText" class="global-search" :placeholder="t('search')" @search="navigateSearch" @press-enter="navigateSearch"><template #prefix><Search :size="16" /></template></a-input-search>
           <a-popover v-model:open="notificationOpen" trigger="click" placement="bottomRight" overlay-class-name="notification-popover">
             <template #content><div class="notification-panel"><div class="notification-heading"><strong>{{ t('notifications') }}</strong><span>{{ notifications.unreadCount }}</span><a-button size="small" type="link" :disabled="!notifications.unreadCount || notifications.unavailable" @click="notifications.markAllRead">{{ t('markAllRead') }}</a-button></div><div class="notification-filters"><a-select v-model:value="notifications.readFilter" size="small" :aria-label="t('readStatus')"><a-select-option value="all">{{ t('allNotifications') }}</a-select-option><a-select-option value="unread">{{ t('unread') }}</a-select-option><a-select-option value="read">{{ t('read') }}</a-select-option></a-select><a-select v-model:value="notifications.severityFilter" size="small" allow-clear :aria-label="t('severity')"><a-select-option value="INFO">INFO</a-select-option><a-select-option value="WARNING">WARNING</a-select-option><a-select-option value="CRITICAL">CRITICAL</a-select-option></a-select></div><StatePanel v-if="notifications.loading" state="loading" compact /><StatePanel v-else-if="notifications.error" state="error" compact :title="notifications.unavailable ? t('featureNotAvailableTitle') : t('errorTitle')" :description="notifications.unavailable ? t('featureNotAvailableDescription') : notifications.error" @retry="notifications.load" /><div v-else-if="!notifications.items.length" class="notification-empty">{{ t('noNotifications') }}</div><button v-for="item in notifications.items" :key="item.id" class="notification-item" :class="{ unread: !item.readAt }" @click="notifications.markRead(item.id)"><span class="notification-severity" :class="`severity-${item.level.toLowerCase()}`"></span><span><b>{{ item.title }}</b><small>{{ item.message }}</small></span></button></div></template>
             <a-badge :count="notifications.unreadCount" :overflow-count="99"><a-button type="text" :aria-label="t('notifications')" @click="showNotificationError"><Bell :size="19" /></a-button></a-badge>
