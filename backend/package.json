@@ -10,6 +10,7 @@
     "start": "node dist/server.js",
     "db:migrate": "tsx src/migrations/runner.ts migrate",
     "db:seed": "tsx src/migrations/runner.ts seed",
+    "db:seed:address": "tsx src/scripts/seed-thai-address.ts",
     "lint": "eslint src --max-warnings=0",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "node --import tsx --import ./tests/setup.ts --test ../tests/contract/openapi-contract.test.mjs tests/unit/validators.test.ts tests/unit/products.validators.test.ts tests/unit/product-images.test.ts tests/unit/master-data.validators.test.ts tests/unit/transfers-counts.validators.test.ts tests/unit/transfers-counts.serial.test.ts tests/unit/phase5.service.test.ts tests/unit/authorize.test.ts tests/integration/auth-http.test.ts",

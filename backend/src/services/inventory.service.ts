@@ -7,7 +7,7 @@ type Access = NonNullable<Express.Request['auth']>;
 type Kind = 'stock-in' | 'stock-out';
 export type DataModels = typeof import('../models/index.js');
 export type InventoryResult = { status: number; body: unknown };
-type InputLine = Record<string, unknown> & { productId: string; quantity: string; unitCost?: string; locationId?: string | null; lotId?: string | null; serialIds?: string[]; serialNumbers?: string[]; lot?: { lotNumber: string; manufacturedOn?: string | null; expiresOn?: string | null } };
+type InputLine = Record<string, unknown> & { productId: string; variantId?: string | null; quantity: string; unitCost?: string; locationId?: string | null; lotId?: string | null; serialIds?: string[]; serialNumbers?: string[]; lot?: { lotNumber: string; manufacturedOn?: string | null; expiresOn?: string | null } };
 
 const modelLoader = () => import('../models/index.js');
 const text = (value: unknown): string => String(value ?? '');
@@ -49,12 +49,16 @@ function documentDto(row: { toJSON: () => unknown }): Record<string, unknown> {
   const data = row.toJSON() as Record<string, unknown>;
   const items = Array.isArray(data.items) ? data.items.map((item) => {
     const line = item as Record<string, unknown>;
+    const product = line.product && typeof line.product === 'object' ? line.product as Record<string, unknown> : undefined;
+    const variant = line.variant && typeof line.variant === 'object' ? line.variant as Record<string, unknown> : undefined;
     const serialInputs = Array.isArray(line.serialInputs) ? line.serialInputs as Array<Record<string, unknown>> : [];
     const serial = line.serial && typeof line.serial === 'object' ? line.serial as Record<string, unknown> : undefined;
     const serialNumbers = [...serialInputs.map((input) => text(input.serialNumber)), ...(serial?.serialNumber ? [text(serial.serialNumber)] : [])];
-    return { ...line, serials: serialNumbers.map((serialNumber) => ({ serialNumber })), serialInputs: undefined };
+    return { ...line, sku: variant?.sku ?? product?.sku ?? line.sku ?? null, productName: product?.name ?? line.productName ?? null, variantColor: variant?.color ?? null, variantSize: variant?.size ?? null, serials: serialNumbers.map((serialNumber) => ({ serialNumber })), serialInputs: undefined };
   }) : data.items;
-  return { ...data, items, documentNo: data.documentNumber };
+  const warehouse = data.warehouse && typeof data.warehouse === 'object' ? data.warehouse as Record<string, unknown> : undefined;
+  const supplier = data.supplier && typeof data.supplier === 'object' ? data.supplier as Record<string, unknown> : undefined;
+  return { ...data, items, lines: items, warehouseName: warehouse?.name ?? null, supplierName: supplier?.companyName ?? null, documentNo: data.documentNumber };
 }
 
 export async function appendAudit(models: DataModels, tx: Transaction, actorId: string, action: string, entityType: string, entityId: string, requestId: string): Promise<void> {
@@ -106,13 +110,13 @@ export async function runIdempotent(
 }
 
 export async function nextDocumentNo(models: DataModels, tx: Transaction, type: string, prefix: string, now: Date): Promise<string> {
-  const periodKey = String(now.getUTCFullYear());
+  const periodKey = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Bangkok', year: 'numeric', month: '2-digit', day: '2-digit' }).format(now).replaceAll('-', '');
   const scopeKey = 'GLOBAL';
   let sequence = await models.DocumentSequence.findOne({ where: { documentType: type, scopeKey, periodKey }, transaction: tx, lock: tx.LOCK.UPDATE });
   if (!sequence) {
     try {
-      sequence = await models.DocumentSequence.create({ documentType: type, scopeKey, periodKey, prefix, nextValue: '2', padding: 6 }, { transaction: tx });
-      return `${prefix}-${periodKey}-${'1'.padStart(6, '0')}`;
+      sequence = await models.DocumentSequence.create({ documentType: type, scopeKey, periodKey, prefix, nextValue: '2', padding: 4 }, { transaction: tx });
+      return `${prefix}-${periodKey}-${'1'.padStart(4, '0')}`;
     } catch (error) {
       if (!(error instanceof UniqueConstraintError)) throw error;
       sequence = await models.DocumentSequence.findOne({ where: { documentType: type, scopeKey, periodKey }, transaction: tx, lock: tx.LOCK.UPDATE });
@@ -121,7 +125,7 @@ export async function nextDocumentNo(models: DataModels, tx: Transaction, type: 
   }
   const next = BigInt(valueOf(sequence, 'nextValue'));
   await sequence.update({ nextValue: String(next + 1n) }, { transaction: tx });
-  return `${text(sequence.get('prefix') || prefix)}-${periodKey}-${next.toString().padStart(Number(sequence.get('padding') || 6), '0')}`;
+  return `${text(sequence.get('prefix') || prefix)}-${periodKey}-${next.toString().padStart(4, '0')}`;
 }
 
 function checkVersion(document: { get: (key: string) => unknown }, expected: number): void {
@@ -134,12 +138,13 @@ async function findDocument(models: DataModels, tx: Transaction, kind: Kind, id:
     transaction: tx,
     ...(lock ? { lock: tx.LOCK.UPDATE } : {}),
     include: [
-      { model: models.StockDocumentItem, as: 'items', include: [{ model: models.Product, as: 'product' }, { model: models.InventoryLot, as: 'lot' }, { model: models.InventorySerial, as: 'serial' }, { model: models.StockDocumentItemSerialInput, as: 'serialInputs' }] },
+      { model: models.StockDocumentItem, as: 'items', include: [{ model: models.Product, as: 'product' }, { model: models.ProductVariant, as: 'variant' }, { model: models.InventoryLot, as: 'lot' }, { model: models.InventorySerial, as: 'serial' }, { model: models.StockDocumentItemSerialInput, as: 'serialInputs' }] },
       { model: models.Warehouse, as: 'warehouse' }, { model: models.Supplier, as: 'supplier' },
       { model: models.User, as: 'creator', attributes: ['id', 'name'] }, { model: models.User, as: 'approver', attributes: ['id', 'name'] },
     ],
   });
-  if (!row || valueOf(row, 'documentType') !== (kind === 'stock-in' ? 'STOCK_IN' : 'STOCK_OUT')) throw new HttpError(404, 'RESOURCE_NOT_FOUND', 'Resource was not found');
+  const allowedTypes = kind === 'stock-in' ? ['STOCK_IN', 'RETURN_IN', 'OPENING'] : ['STOCK_OUT', 'RETURN_OUT'];
+  if (!row || !allowedTypes.includes(valueOf(row, 'documentType'))) throw new HttpError(404, 'RESOURCE_NOT_FOUND', 'Resource was not found');
   assertWarehouse(access, valueOf(row, 'warehouseId'));
   return row;
 }
@@ -156,6 +161,11 @@ async function persistItems(models: DataModels, tx: Transaction, document: { get
   for (const line of inputItems) {
     const product = await models.Product.findByPk(line.productId, { transaction: tx, lock: tx.LOCK.UPDATE });
     if (!product || valueOf(product, 'status') !== 'ACTIVE') throw new HttpError(422, 'INVALID_PRODUCT', 'An item references an unavailable product');
+    const variant = line.variantId
+      ? await models.ProductVariant.findOne({ where: { id: line.variantId, productId: line.productId, status: 'ACTIVE' }, transaction: tx, lock: tx.LOCK.UPDATE })
+      : await models.ProductVariant.findOne({ where: { productId: line.productId, color: null, size: null, status: 'ACTIVE' }, transaction: tx, lock: tx.LOCK.UPDATE });
+    if (!variant) throw new HttpError(422, 'INVALID_VARIANT', 'เลือกตัวเลือกสินค้าที่ถูกต้อง');
+    const variantId = valueOf(variant, 'id');
     const tracking = valueOf(product, 'trackingType');
     const quantity = decimalQtyAsInteger(line.quantity);
     const serialIds = line.serialIds ?? [];
@@ -193,10 +203,10 @@ async function persistItems(models: DataModels, tx: Transaction, document: { get
         const serial = await models.InventorySerial.findByPk(serialId, { transaction: tx });
         if (!serial || valueOf(serial, 'productId') !== line.productId || valueOf(serial, 'warehouseId') !== warehouseId || valueOf(serial, 'status') !== 'IN_STOCK') throw new HttpError(422, 'SERIAL_UNAVAILABLE', 'A selected serial is not available in this warehouse');
         if (line.locationId && valueOf(serial, 'locationId') !== line.locationId) throw new HttpError(422, 'SERIAL_LOCATION_MISMATCH', 'The selected serial is not stored in the specified location');
-        await models.StockDocumentItem.create({ documentId: document.get('id'), lineNumber: lineNumber++, productId: line.productId, locationId: line.locationId ?? serial.get('locationId') ?? null, serialId, quantity: '1.0000', unitCost: '0.0000', remark: line.remark ?? null }, { transaction: tx });
+        await models.StockDocumentItem.create({ documentId: document.get('id'), lineNumber: lineNumber++, productId: line.productId, variantId, locationId: line.locationId ?? serial.get('locationId') ?? null, serialId, quantity: '1.0000', unitCost: '0.0000', remark: line.remark ?? null }, { transaction: tx });
       }
     } else {
-      const item = await models.StockDocumentItem.create({ documentId: document.get('id'), lineNumber: lineNumber++, productId: line.productId, locationId: line.locationId ?? null, lotId, quantity: line.quantity, unitCost: line.unitCost ?? '0.0000', remark: line.remark ?? null }, { transaction: tx });
+      const item = await models.StockDocumentItem.create({ documentId: document.get('id'), lineNumber: lineNumber++, productId: line.productId, variantId, locationId: line.locationId ?? null, lotId, quantity: line.quantity, unitCost: line.unitCost ?? '0.0000', remark: line.remark ?? null }, { transaction: tx });
       if (kind === 'stock-in' && tracking === 'SERIAL') {
         const distinct = new Set(serialNumbers.map((serial) => serial.trim()));
         if (distinct.size !== serialNumbers.length) throw new HttpError(409, 'SERIAL_DUPLICATE', 'Serial numbers must be unique within a document line');
@@ -216,7 +226,7 @@ async function createDocument(kind: Kind, input: Record<string, unknown>, access
       ? ['OPENING', 'OPENING_BALANCE'].includes(reason) ? 'OPENING' : ['CUSTOMER_RETURN', 'RETURN'].includes(reason) ? 'RETURN_IN' : 'STOCK_IN'
       : reason === 'RETURN_TO_SUPPLIER' ? 'RETURN_OUT' : 'STOCK_OUT';
     const date = input.transactionAt ? new Date(text(input.transactionAt)) : new Date();
-    const docNo = await nextDocumentNo(models, tx, documentType, kind === 'stock-in' ? 'SI' : 'SO', date);
+    const docNo = await nextDocumentNo(models, tx, documentType, kind === 'stock-in' ? 'IN' : 'OUT', date);
     const document = await models.StockDocument.create({
       documentNumber: docNo, documentType, status: 'DRAFT', warehouseId,
       supplierId: input.supplierId ?? null, referenceNumber: input.referenceNo ?? null,
@@ -292,7 +302,7 @@ async function listDocuments(kind: Kind, query: Record<string, unknown>, access:
   else if (!access.isSystemAdmin) where.warehouseId = { [Op.in]: access.warehouseIds };
   if (query.status) where.status = query.status;
   if (query.from || query.to) where.transactionDate = { ...(query.from ? { [Op.gte]: new Date(text(query.from)) } : {}), ...(query.to ? { [Op.lte]: new Date(text(query.to)) } : {}) };
-  const { rows, count } = await models.StockDocument.findAndCountAll({ where, limit: pageSize, offset: (page - 1) * pageSize, order: [['transactionDate', 'DESC'], ['id', 'DESC']], distinct: true, include: [{ model: models.StockDocumentItem, as: 'items' }] });
+  const { rows, count } = await models.StockDocument.findAndCountAll({ where, limit: pageSize, offset: (page - 1) * pageSize, order: [['transactionDate', 'DESC'], ['id', 'DESC']], distinct: true, include: [{ model: models.StockDocumentItem, as: 'items' }, { model: models.Warehouse, as: 'warehouse', attributes: ['id', 'code', 'name'] }, { model: models.Supplier, as: 'supplier', attributes: ['id', 'companyName'], required: false }] });
   return { status: 200, body: { data: rows.map(documentDto), meta: { page, pageSize, totalItems: count, totalPages: Math.ceil(count / pageSize) } } };
 }
 
@@ -304,8 +314,8 @@ async function getDocument(kind: Kind, id: string, access: Access): Promise<Inve
   });
 }
 
-async function currentBalance(models: DataModels, tx: Transaction, dimension: { productId: string; warehouseId: string; locationId?: string | null; lotId?: string | null; serialId?: string | null }) {
-  const where = { productId: dimension.productId, warehouseId: dimension.warehouseId, locationId: dimension.locationId ?? null, lotId: dimension.lotId ?? null, serialId: dimension.serialId ?? null };
+async function currentBalance(models: DataModels, tx: Transaction, dimension: { productId: string; variantId: string; warehouseId: string; locationId?: string | null; lotId?: string | null; serialId?: string | null }) {
+  const where = { productId: dimension.productId, variantId: dimension.variantId, warehouseId: dimension.warehouseId, locationId: dimension.locationId ?? null, lotId: dimension.lotId ?? null, serialId: dimension.serialId ?? null };
   await models.InventoryBalance.findOrCreate({ where, defaults: { ...where, quantityOnHand: '0.0000', quantityReserved: '0.0000', quantityInTransit: '0.0000', averageUnitCost: '0.0000', version: 0 }, transaction: tx });
   const row = await models.InventoryBalance.findOne({ where, transaction: tx, lock: tx.LOCK.UPDATE });
   if (!row) throw new HttpError(500, 'BALANCE_LOCK_FAILED', 'Inventory balance could not be locked');
@@ -340,7 +350,9 @@ async function postInbound(models: DataModels, tx: Transaction, document: { get:
 
     for (let index = 0; index < incoming.length; index += 1) {
       const portion = incoming[index]!;
-      const balance = await currentBalance(models, tx, { productId, warehouseId: valueOf(document, 'warehouseId'), locationId: item.get('locationId') as string | null, lotId: item.get('lotId') as string | null, serialId: portion.serialId });
+      const variantId = item.get('variantId') ? text(item.get('variantId')) : text((await models.ProductVariant.findOne({ where: { productId, color: null, size: null }, transaction: tx }))?.get('id'));
+      if (!variantId) throw new HttpError(422, 'INVALID_VARIANT', 'ไม่พบ Variant เริ่มต้นของสินค้า');
+      const balance = await currentBalance(models, tx, { productId, variantId, warehouseId: valueOf(document, 'warehouseId'), locationId: item.get('locationId') as string | null, lotId: item.get('lotId') as string | null, serialId: portion.serialId });
       const before = scaled(balance.get('quantityOnHand'));
       const quantity = scaled(portion.quantity);
       const oldCost = scaled(balance.get('averageUnitCost'));
@@ -350,7 +362,7 @@ async function postInbound(models: DataModels, tx: Transaction, document: { get:
       await balance.update({ quantityOnHand: decimal(after), averageUnitCost: decimal(newCost), version: Number(balance.get('version')) + 1 }, { transaction: tx });
       await models.StockMovement.create({
         movementKey: `document:${documentId}:item:${valueOf(item, 'id')}:in:${index}:${portion.serialId ?? 'aggregate'}`,
-        movementType, productId, warehouseId: document.get('warehouseId'), locationId: item.get('locationId') ?? null,
+        movementType, productId, variantId, warehouseId: document.get('warehouseId'), locationId: item.get('locationId') ?? null,
         lotId: item.get('lotId') ?? null, serialId: portion.serialId, stockDocumentId: documentId, stockDocumentItemId: item.get('id'),
         quantity: decimal(quantity), balanceBefore: decimal(before), balanceAfter: decimal(after), unitCost: decimal(unitCost), averageCostAfter: decimal(newCost),
         createdBy: actorId, transactionDate: document.get('transactionDate'), remark: item.get('remark') ?? null,
@@ -372,7 +384,9 @@ async function postOutbound(models: DataModels, tx: Transaction, document: { get
     if (!product) throw new HttpError(422, 'INVALID_PRODUCT', 'A document item references a missing product');
     const tracking = valueOf(product, 'trackingType');
     const required = scaled(valueOf(item, 'quantity'));
-    const where: Record<PropertyKey, unknown> = { productId, warehouseId, quantityOnHand: { [Op.gt]: '0' } };
+    const variantId = item.get('variantId') ? text(item.get('variantId')) : text((await models.ProductVariant.findOne({ where: { productId, color: null, size: null }, transaction: tx }))?.get('id'));
+    if (!variantId) throw new HttpError(422, 'INVALID_VARIANT', 'ไม่พบ Variant เริ่มต้นของสินค้า');
+    const where: Record<PropertyKey, unknown> = { productId, variantId, warehouseId, quantityOnHand: { [Op.gt]: '0' } };
     if (item.get('locationId')) where.locationId = item.get('locationId');
     if (tracking === 'SERIAL') where.serialId = item.get('serialId');
     if (tracking === 'LOT' && item.get('lotId')) where.lotId = item.get('lotId');
@@ -401,7 +415,7 @@ async function postOutbound(models: DataModels, tx: Transaction, document: { get
       const serialId = balance.get('serialId') ? text(balance.get('serialId')) : null;
       await models.StockMovement.create({
         movementKey: `document:${documentId}:item:${valueOf(item, 'id')}:out:${valueOf(balance, 'id')}`,
-        movementType, productId, warehouseId, locationId: balance.get('locationId') ?? null, lotId: balance.get('lotId') ?? null, serialId,
+        movementType, productId, variantId, warehouseId, locationId: balance.get('locationId') ?? null, lotId: balance.get('lotId') ?? null, serialId,
         stockDocumentId: documentId, stockDocumentItemId: item.get('id'), quantity: decimal(take), balanceBefore: decimal(before), balanceAfter: decimal(after),
         unitCost: decimal(unitCost), averageCostAfter: decimal(unitCost), createdBy: actorId, transactionDate: document.get('transactionDate'), remark: item.get('remark') ?? null,
       }, { transaction: tx });

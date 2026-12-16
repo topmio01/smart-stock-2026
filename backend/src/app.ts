@@ -34,7 +34,7 @@ export function createApp(dependencies: AppDependencies): Express {
       return callback(null, false);
     },
   }));
-  app.use(express.json({ limit: '1mb' }));
+  app.use(express.json({ limit: '10mb' }));
   app.use(express.urlencoded({ extended: false, limit: '1mb' }));
   app.locals.readinessCheck = dependencies.readinessCheck;
   app.locals.resolveAccessContext = dependencies.authService.resolveAccessContext.bind(dependencies.authService);

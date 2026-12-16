@@ -32,7 +32,6 @@ const groups = computed<NavGroup[]>(() => [
     { name: 'products', label: 'products', permission: 'products.read', icon: Package },
     { name: 'categories', label: 'categories', permission: 'categories.read', icon: Boxes },
     { name: 'brands', label: 'brands', permission: 'brands.read', icon: Command },
-    { name: 'suppliers', label: 'suppliers', permission: 'suppliers.read', icon: Truck },
     { name: 'units', label: 'unit', permission: 'units.read', icon: Boxes },
     { name: 'warehouses', label: 'warehouses', permission: 'warehouses.read', icon: WarehouseIcon },
   ] },
@@ -44,7 +43,7 @@ const groups = computed<NavGroup[]>(() => [
     { name: 'movements', label: 'movements', permission: 'inventory.read', icon: History },
     { name: 'scanner', label: 'scanBarcode', permission: 'products.read', icon: ScanLine },
   ] },
-  { label: 'reports', links: [{ name: 'reports', label: 'reports', permission: 'reports.read', icon: ChartColumn }] },
+  { label: 'reports', links: [{ name: 'reports', label: 'reports', permission: 'reports.read', icon: ChartColumn }, { name: 'orders', label: 'orders', permission: 'orders.read', icon: ClipboardList }] },
   { label: 'administration', links: [
     { name: 'users', label: 'users', permission: 'users.read', icon: Users },
     { name: 'user-create', label: 'addUser', permission: 'users.manage', icon: UserPlus },

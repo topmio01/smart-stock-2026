@@ -1,4 +1,4 @@
-import { Op, UniqueConstraintError } from 'sequelize';
+import { Op, UniqueConstraintError, literal } from 'sequelize';
 import type { Transaction } from 'sequelize';
 import type { RequestHandler } from 'express';
 import { HttpError } from '../middlewares/http-error';
@@ -10,6 +10,7 @@ const productIncludes = (models: ProductModels) => [
   { model: models.Unit, as: 'unit', attributes: ['id', 'code', 'name'] },
   { model: models.Supplier, as: 'suppliers', attributes: ['id', 'companyName'], through: { attributes: [] }, required: false },
   { model: models.ProductImage, as: 'images', attributes: ['id', 'originalName', 'mimeType', 'sizeBytes', 'isPrimary'], required: false },
+  { model: models.ProductVariant, as: 'variants', attributes: ['id', 'sku', 'color', 'size', 'costPrice', 'sellingPrice', 'status'], required: false },
 ];
 
 function serializeProduct(row: { toJSON: () => unknown } | null) {
@@ -28,6 +29,7 @@ function serializeProduct(row: { toJSON: () => unknown } | null) {
     supplierName: suppliers[0]?.companyName ?? null,
     unit: unit?.code ?? unit?.name ?? '',
     images: images.map((image) => ({ ...image, url: `/api/v1/products/${data.id}/images/${image.id}/download` })),
+    variants: Array.isArray(data.variants) ? data.variants : [],
   };
 }
 
@@ -40,6 +42,11 @@ function subtractQuantity(left: unknown, right: unknown): string {
   const value = scaled(left) - scaled(right);
   const magnitude = value < 0n ? -value : value;
   return `${value < 0n ? '-' : ''}${magnitude / 10000n}.${String(magnitude % 10000n).padStart(4, '0')}`;
+}
+
+function decimalAdd(left: unknown, right: unknown): string {
+  const parse = (value: unknown) => { const [whole = '0', fraction = ''] = String(value ?? '0').split('.'); return BigInt(whole) * 10000n + BigInt((fraction + '0000').slice(0, 4)); };
+  const value = parse(left) + parse(right); return `${value / 10000n}.${String(value % 10000n).padStart(4, '0')}`;
 }
 
 function duplicateError(error: unknown): never {
@@ -65,14 +72,23 @@ const list: RequestHandler = async (req, res, next) => {
     if (q) where[Op.or] = [{ sku: { [Op.like]: `%${q}%` } }, { barcode: { [Op.like]: `%${q}%` } }, { name: { [Op.like]: `%${q}%` } }];
     for (const key of ['categoryId', 'brandId', 'status'] as const) if (req.query[key]) where[key] = req.query[key];
     const { rows, count } = await models.Product.findAndCountAll({ where, include: productIncludes(models), distinct: true, limit: pageSize, offset: (page - 1) * pageSize, order: [[sort, direction]] });
-    res.json({ data: rows.map(serializeProduct), meta: { page, pageSize, totalItems: count, totalPages: Math.ceil(count / pageSize) } });
+    const productIds = rows.map((row) => row.get('id'));
+    const balances = productIds.length ? await models.InventoryBalance.findAll({ attributes: ['productId', 'variantId', [literal('SUM(`quantity_on_hand`)'), 'onHand']], where: { productId: { [Op.in]: productIds } }, group: ['product_id', 'variant_id'], raw: true }) as unknown as Array<{ productId: number; variantId: number | null; onHand: string }> : [];
+    const onHandByProduct = new Map<string, string>();
+    const onHandByVariant = new Map<string, string>();
+    for (const row of balances) {
+      const current = onHandByProduct.get(String(row.productId)) ?? '0.0000';
+      onHandByProduct.set(String(row.productId), decimalAdd(current, row.onHand));
+      if (row.variantId !== null) onHandByVariant.set(String(row.variantId), row.onHand);
+    }
+    res.json({ data: rows.map((row) => { const data = serializeProduct(row); data.variants = ((data.variants as Array<Record<string, unknown>> | undefined) ?? []).map((variant) => ({ ...variant, onHand: onHandByVariant.get(String(variant.id)) ?? '0.0000' })); return { ...data, onHand: onHandByProduct.get(String(row.get('id'))) ?? '0.0000' }; }), meta: { page, pageSize, totalItems: count, totalPages: Math.ceil(count / pageSize) } });
   } catch (error) { next(error); }
 };
 
 const create: RequestHandler = async (req, res, next) => {
   try {
     const models = await import('../models/index.js');
-    const { supplierId, supplierIds, unit, unitId, ...payload } = req.body;
+    const { supplierId, supplierIds, unit, unitId, variants, ...payload } = req.body;
     const unitRecord = unitId ? await models.Unit.findByPk(Number(unitId)) : await models.Unit.findOne({ where: { [Op.or]: [{ code: unit }, { name: unit }] } });
     if (!unitRecord) throw new HttpError(422, 'INVALID_UNIT', 'Select a valid unit');
     if (payload.categoryId && !(await models.Category.findByPk(payload.categoryId))) throw new HttpError(422, 'INVALID_CATEGORY', 'Select a valid category');
@@ -81,6 +97,8 @@ const create: RequestHandler = async (req, res, next) => {
     if (linkedSuppliers.length && await models.Supplier.count({ where: { id: { [Op.in]: linkedSuppliers } } }) !== linkedSuppliers.length) throw new HttpError(422, 'INVALID_SUPPLIER', 'Select valid suppliers');
     const product = await models.Product.sequelize!.transaction(async (transaction: Transaction) => {
       const created = await models.Product.create({ ...payload, unitId: unitRecord.get('id') as number }, { transaction });
+      const variantRows = Array.isArray(variants) && variants.length ? variants : [{ sku: payload.sku, costPrice: payload.costPrice ?? null, sellingPrice: payload.sellingPrice ?? null }];
+      await models.ProductVariant.bulkCreate(variantRows.map((variant: Record<string, unknown>) => ({ ...variant, productId: created.get('id'), color: variant.color ?? null, size: variant.size ?? null })), { transaction });
       if (linkedSuppliers.length) await models.ProductSupplier.bulkCreate(linkedSuppliers.map((id, index) => ({ productId: created.get('id'), supplierId: id, isPreferred: index === 0 })), { transaction });
       return created;
     });
@@ -104,6 +122,8 @@ const update: RequestHandler = async (req, res, next) => {
     const product = await models.Product.findByPk(String(req.params.id));
     if (!product) throw new HttpError(404, 'PRODUCT_NOT_FOUND', 'Product was not found');
     const payload = { ...req.body };
+    const variants = Array.isArray(payload.variants) ? payload.variants as Array<Record<string, unknown>> : undefined;
+    delete payload.variants;
     if ('unit' in payload) {
       const unit = await models.Unit.findOne({ where: { [Op.or]: [{ code: payload.unit }, { name: payload.unit }] } });
       if (!unit) throw new HttpError(422, 'INVALID_UNIT', 'Select a valid unit');
@@ -125,6 +145,13 @@ const update: RequestHandler = async (req, res, next) => {
     if ((supplierId !== undefined || supplierIds !== undefined) && linked.length && await models.Supplier.count({ where: { id: { [Op.in]: linked } } }) !== linked.length) throw new HttpError(422, 'INVALID_SUPPLIER', 'Select valid suppliers');
     await product.sequelize!.transaction(async (transaction: Transaction) => {
       await product.update(payload, { transaction });
+      if (variants?.length) {
+        for (const variant of variants) {
+          const existing = await models.ProductVariant.findOne({ where: { productId: product.get('id'), sku: variant.sku }, transaction, lock: transaction.LOCK.UPDATE });
+          if (existing) await existing.update({ color: variant.color ?? null, size: variant.size ?? null, costPrice: variant.costPrice ?? null, sellingPrice: variant.sellingPrice ?? null }, { transaction });
+          else await models.ProductVariant.create({ ...variant, productId: product.get('id'), color: variant.color ?? null, size: variant.size ?? null }, { transaction });
+        }
+      }
       if (supplierId !== undefined || supplierIds !== undefined) {
         await models.ProductSupplier.destroy({ where: { productId: product.get('id') }, transaction });
         if (linked.length) await models.ProductSupplier.bulkCreate(linked.map((id, index) => ({ productId: product.get('id'), supplierId: id, isPreferred: index === 0 })), { transaction });

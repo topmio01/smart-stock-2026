@@ -1,0 +1,25 @@
+<script setup lang="ts">
+import { computed, onMounted, ref } from 'vue'
+import { ArrowLeft, Check, Heart, Minus, Plus, ShoppingBag, Truck } from '@lucide/vue'
+import { useRoute, useRouter } from 'vue-router'
+import { api } from '../services/api'
+import type { ApiEnvelope, ProductVariant, StoreProduct } from '../types/api'
+import { useStoreCart } from '../stores/storeCart'
+
+const route = useRoute(); const router = useRouter(); const cart = useStoreCart()
+const product = ref<StoreProduct | null>(null); const quantity = ref(1); const selectedVariant = ref<ProductVariant | null>(null); const liked = ref(false); const loading = ref(true); const notFound = ref(false)
+const tone = computed(() => ['product-sun', 'product-sky', 'product-coral', 'product-mint'][Number(product.value?.id || 0) % 4])
+const money = (value: string) => `฿${Number(value).toLocaleString('th-TH')}`
+const variants = computed(() => product.value?.variants ?? [])
+const selectedStock = computed(() => selectedVariant.value?.availableStock ?? product.value?.availableStock ?? '0')
+function addToCart() { if (!product.value || !selectedVariant.value) return; cart.add({ slug: product.value.sku, variantId: selectedVariant.value.variantId ?? selectedVariant.value.id, name: product.value.name, price: Number(selectedVariant.value.sellingPrice ?? product.value.sellingPrice), priceLabel: money(selectedVariant.value.sellingPrice ?? product.value.sellingPrice), tone: tone.value, color: selectedVariant.value.color ?? undefined, size: selectedVariant.value.size ?? undefined }, quantity.value); void router.push('/store/cart') }
+onMounted(async () => { try { const response = await api.get<ApiEnvelope<StoreProduct>>(`/store/products/${encodeURIComponent(String(route.params.slug))}`); product.value = response.data.data; if (variants.value.length === 1) selectedVariant.value = variants.value[0] ?? null } catch { notFound.value = true } finally { loading.value = false } })
+</script>
+<template>
+  <main class="storefront store-detail-page"><div class="store-announcement"><Truck :size="14" /> จัดส่ง EMS ทั่วประเทศ · ค่าส่ง 40 บาทต่อออเดอร์</div>
+  <header class="store-header"><RouterLink to="/store" class="store-logo"><span class="store-logo-mark"><ShoppingBag :size="21" /></span><span>JEFFB <span class="store-logo-dot">STORE</span></span></RouterLink><nav class="store-nav"><RouterLink to="/store#shop">สินค้า</RouterLink><RouterLink to="/store#story">เรื่องราวของเรา</RouterLink></nav><div class="store-actions"><RouterLink to="/store/cart" class="store-bag"><ShoppingBag :size="19" /><span>{{ cart.itemCount }}</span></RouterLink></div></header>
+  <div v-if="loading" class="store-loading">กำลังโหลดรายละเอียดสินค้า…</div><div v-else-if="notFound || !product" class="store-loading"><h2>ไม่พบสินค้านี้</h2><RouterLink to="/store" class="store-primary-button">กลับไปหน้าสินค้า <ArrowLeft :size="16" /></RouterLink></div>
+  <div v-else class="store-detail-wrap"><RouterLink to="/store#shop" class="store-back-link"><ArrowLeft :size="15" /> กลับไปดูสินค้าทั้งหมด</RouterLink><section class="store-detail-grid"><div class="detail-gallery"><div class="detail-main-visual" :class="tone"><span class="detail-art-shape"></span><span class="detail-art-dot"></span><span class="detail-art-label">JEFFB<br />STORE</span></div></div><div class="detail-copy"><p class="store-kicker">{{ product.categoryName || 'JEFFB STORE' }}</p><h1>{{ product.name }}</h1><div class="detail-price"><strong>{{ money(selectedVariant?.sellingPrice ?? product.sellingPrice) }}</strong></div><p class="detail-description">{{ product.description || 'สินค้าคุณภาพดี คัดสรรมาให้ใช้งานได้จริงในทุกวัน' }}</p><div class="detail-divider"></div><div v-if="variants.length > 1" class="detail-option"><strong>ตัวเลือกสินค้า</strong><div class="variant-options"><button v-for="variant in variants" :key="variant.variantId ?? variant.id" type="button" :class="{ active: selectedVariant === variant }" @click="selectedVariant = variant">{{ [variant.color, variant.size].filter(Boolean).join(' / ') || variant.sku }} · เหลือ {{ variant.availableStock }}</button></div></div><div class="detail-option"><strong>จำนวนคงเหลือ {{ selectedStock }}</strong></div><div class="detail-buy-row"><div class="quantity-control"><button @click="quantity = Math.max(1, quantity - 1)"><Minus :size="15" /></button><span>{{ quantity }}</span><button @click="quantity += 1"><Plus :size="15" /></button></div><button class="detail-add-button" :disabled="!selectedVariant || Number(selectedStock) <= 0" @click="addToCart"><ShoppingBag :size="17" /> {{ Number(selectedStock) <= 0 ? 'สินค้าหมด' : 'เพิ่มลงถุง' }}</button><button class="detail-like-button" :class="{ liked }" @click="liked = !liked"><Heart :size="18" /></button></div><div class="detail-benefits"><div><Truck :size="18" /><span><strong>จัดส่ง EMS</strong><small>ค่าส่ง 40 บาทต่อออเดอร์</small></span></div><div><Check :size="18" /><span><strong>ข้อมูลจากระบบคลัง</strong><small>ราคาและสต็อกอัปเดตจากฐานข้อมูลจริง</small></span></div></div></div></section></div>
+  </main>
+</template>
+

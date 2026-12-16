@@ -171,15 +171,22 @@ export type DocumentType = 'stock-in' | 'stock-out' | 'transfers' | 'stock-count
 
 export const documentsApi = {
   async list(type: DocumentType, params: DocumentQuery = {}) {
-    const response = await api.get<ApiEnvelope<StockDocument[]>>(`/${type}`, { params })
+    const { limit, ...query } = params
+    const response = await api.get<ApiEnvelope<StockDocument[]>>(`/${type}`, { params: { ...query, pageSize: limit ?? 20 } })
     return pageResult(response.data)
   },
   async create(type: DocumentType, body: Record<string, unknown>) {
-    const response = await api.post<ApiEnvelope<StockDocument>>(`/${type}`, body)
+    const idempotencyKey = typeof crypto !== 'undefined' && crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(36).slice(2)}`
+    const response = await api.post<ApiEnvelope<StockDocument>>(`/${type}`, body, { headers: { 'Idempotency-Key': idempotencyKey } })
     return response.data.data
   },
-  async transition(type: DocumentType, id: number, action: 'submit' | 'approve' | 'reject' | 'cancel' | 'dispatch' | 'receive', body?: { reason?: string }) {
-    const response = await api.post<ApiEnvelope<StockDocument>>(`/${type}/${id}/${action}`, body)
+  async get(type: DocumentType, id: number) {
+    const response = await api.get<ApiEnvelope<StockDocument>>(`/${type}/${id}`)
+    return response.data.data
+  },
+  async transition(type: DocumentType, id: number, action: 'submit' | 'approve' | 'reject' | 'cancel' | 'dispatch' | 'receive', body?: { version?: number; reason?: string }) {
+    const idempotencyKey = typeof crypto !== 'undefined' && crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(36).slice(2)}`
+    const response = await api.post<ApiEnvelope<StockDocument>>(`/${type}/${id}/${action}`, body, { headers: { 'Idempotency-Key': idempotencyKey } })
     return response.data.data
   },
 }

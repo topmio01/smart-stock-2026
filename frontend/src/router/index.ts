@@ -13,8 +13,19 @@ import NotFoundView from '../views/NotFoundView.vue'
 import UsersView from '../views/UsersView.vue'
 import SettingsView from '../views/SettingsView.vue'
 import RolePermissionsView from '../views/RolePermissionsView.vue'
+import StorefrontView from '../views/StorefrontView.vue'
+import StoreProductDetailView from '../views/StoreProductDetailView.vue'
+import StoreCartView from '../views/StoreCartView.vue'
+import StoreCheckoutView from '../views/StoreCheckoutView.vue'
+import StoreOrderConfirmationView from '../views/StoreOrderConfirmationView.vue'
+import OrdersView from '../views/OrdersView.vue'
 
 const routes: RouteRecordRaw[] = [
+  { path: '/store', name: 'store', component: StorefrontView, meta: { public: true, title: 'store' } },
+  { path: '/store/products/:slug', name: 'store-product', component: StoreProductDetailView, meta: { public: true, title: 'store' } },
+  { path: '/store/cart', name: 'store-cart', component: StoreCartView, meta: { public: true, title: 'store' } },
+  { path: '/store/checkout', name: 'store-checkout', component: StoreCheckoutView, meta: { public: true, title: 'store' } },
+  { path: '/store/order/:orderNo', name: 'store-order-confirmation', component: StoreOrderConfirmationView, meta: { public: true, title: 'store' } },
   { path: '/login', name: 'login', component: LoginView, meta: { public: true, title: 'loginTitle' } },
   { path: '/403', name: 'forbidden', component: AccessDeniedView, meta: { public: true, title: 'forbidden' } },
   {
@@ -33,6 +44,7 @@ const routes: RouteRecordRaw[] = [
       { path: 'stock-count', name: 'stock-count', component: DocumentsView, props: { documentType: 'stock-counts' }, meta: { permission: 'stock-count.read', title: 'stockCount' } },
       { path: 'movements', name: 'movements', component: DocumentsView, props: { documentType: 'movements' }, meta: { permission: 'inventory.read', title: 'movements' } },
       { path: 'reports', name: 'reports', component: ReportsView, meta: { permission: 'reports.read', title: 'reports' } },
+      { path: 'orders', name: 'orders', component: OrdersView, meta: { permission: 'orders.read', title: 'orders' } },
       { path: 'scanner', name: 'scanner', component: ScannerView, meta: { permission: 'products.read', title: 'scanBarcode' } },
       { path: 'users', name: 'users', component: UsersView, meta: { permission: 'users.read', title: 'users' } },
       { path: 'users/new', name: 'user-create', component: UsersView, meta: { permission: 'users.manage', title: 'addUser' } },

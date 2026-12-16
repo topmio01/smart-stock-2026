@@ -99,12 +99,16 @@ export interface Product {
   maximumStock: string | null
   reorderPoint: string
   trackingType: 'NORMAL' | 'LOT' | 'SERIAL'
+  options?: ProductOptions | null
+  variants?: ProductVariant[]
   status: 'ACTIVE' | 'INACTIVE'
   images?: ProductImage[]
   onHand?: string
   createdAt: string
   updatedAt: string
 }
+export interface ProductOptions { colors?: string[]; sizes?: string[] }
+export interface ProductVariant { variantId?: number | string; id?: number | string; sku: string; color?: string | null; size?: string | null; costPrice?: string | null; sellingPrice?: string | null; availableStock?: string; status?: 'ACTIVE' | 'INACTIVE' }
 
 export interface ProductImage {
   id: string
@@ -133,6 +137,8 @@ export interface ProductInput {
   reorderPoint: string
   trackingType: Product['trackingType']
   status: Product['status']
+  options?: ProductOptions | null
+  variants?: Array<{ sku: string; color?: string | null; size?: string | null; costPrice?: string | null; sellingPrice?: string | null }>
 }
 
 export interface Warehouse {
@@ -238,10 +244,12 @@ export interface StockDocument {
   supplierId?: number | null
   supplierName?: string | null
   status: DocumentStatus
+  version?: number
   transactionDate: string
   createdBy?: string
   approvedBy?: string | null
   lines?: StockDocumentLine[]
+  items?: StockDocumentLine[]
   remark?: string | null
 }
 
@@ -255,3 +263,8 @@ export interface NotificationItem {
   readAt: string | null
   createdAt: string
 }
+
+export type OrderStatus = 'PENDING' | 'CONFIRMED' | 'PACKING' | 'SHIPPED' | 'DELIVERED' | 'CANCELLED'
+export interface OrderItem { variantId?: number | string | null; sku: string; productName: string; color?: string | null; size?: string | null; quantity: string; unitPrice: string; lineTotal: string }
+export interface Order { id: number; orderNo: string; status: OrderStatus; customerName: string; customerPhone: string; shippingAddress?: string; provinceCode?: string; districtCode?: string; subdistrictCode?: string; postalCode?: string; subtotal: string; shippingFee: string; total: string; trackingNo?: string | null; remark?: string | null; paymentStatus?: 'PENDING' | 'VERIFYING' | 'PAID' | 'REJECTED'; paymentAmount?: string | null; paymentTransferredAt?: string | null; paymentSlipData?: string | null; createdAt: string; updatedAt?: string; items?: OrderItem[] }
+export interface StoreProduct { id: number; sku: string; barcode?: string | null; name: string; description?: string | null; options?: ProductOptions | null; sellingPrice: string; categoryName?: string | null; availableStock: string; status: 'ACTIVE'; variants?: ProductVariant[] }

@@ -36,7 +36,6 @@ const { t } = useI18n();
 const products = ref<Product[]>([]);
 const categories = ref<MasterRecord[]>([]);
 const brands = ref<MasterRecord[]>([]);
-const suppliers = ref<MasterRecord[]>([]);
 const units = ref<MasterRecord[]>([]);
 const loading = ref(true);
 const error = ref("");
@@ -100,7 +99,9 @@ const form = reactive<ProductInput>({
   reorderPoint: "0",
   trackingType: "NORMAL",
   status: "ACTIVE",
+  options: { colors: [], sizes: [] },
 });
+const optionText = reactive({ colors: [] as string[], sizes: [] as string[] });
 let requestSequence = 0;
 
 const canCreate = computed(() => auth.hasPermission("products.create"));
@@ -109,6 +110,17 @@ const canArchive = computed(() => auth.hasPermission("products.deactivate"));
 
 function errorText(cause: unknown) {
   return apiMessage(cause, t("errorTitle"));
+}
+
+function buildVariants() {
+  const colors = optionText.colors.map((item) => item.trim()).filter(Boolean);
+  const sizes = optionText.sizes.map((item) => item.trim()).filter(Boolean);
+  const colorValues = colors.length ? colors : [null];
+  const sizeValues = sizes.length ? sizes : [null];
+  return colorValues.flatMap((color) => sizeValues.map((size) => ({
+    sku: [form.sku, color, size].filter(Boolean).join('-').replace(/[^A-Za-z0-9ก-๙_-]+/g, '-'),
+    color, size, costPrice: form.costPrice, sellingPrice: form.sellingPrice,
+  })));
 }
 
 async function loadProducts() {
@@ -134,13 +146,11 @@ async function loadMasterOptions() {
   const results = await Promise.allSettled([
     masterDataApi.list("categories", { status: "ACTIVE" }),
     masterDataApi.list("brands", { status: "ACTIVE" }),
-    masterDataApi.list("suppliers", { status: "ACTIVE" }),
     masterDataApi.list("units", { status: "ACTIVE" }),
   ]);
   if (results[0].status === "fulfilled") categories.value = results[0].value;
   if (results[1].status === "fulfilled") brands.value = results[1].value;
-  if (results[2].status === "fulfilled") suppliers.value = results[2].value;
-  if (results[3].status === "fulfilled") units.value = results[3].value;
+  if (results[2].status === "fulfilled") units.value = results[2].value;
 }
 
 function resetForm() {
@@ -161,7 +171,9 @@ function resetForm() {
     reorderPoint: "0",
     trackingType: "NORMAL",
     status: "ACTIVE",
+    options: { colors: [], sizes: [] },
   });
+  optionText.colors = []; optionText.sizes = [];
   formError.value = "";
 }
 
@@ -193,7 +205,9 @@ function openEdit(product: Product) {
     reorderPoint: product.reorderPoint,
     trackingType: product.trackingType,
     status: product.status,
+    options: product.options ?? { colors: [], sizes: [] },
   });
+  optionText.colors = [...(product.options?.colors ?? [])]; optionText.sizes = [...(product.options?.sizes ?? [])];
   selected.value = product;
   formOpen.value = true;
 }
@@ -218,6 +232,8 @@ async function saveProduct() {
     name: form.name.trim(),
     description: form.description?.trim() || null,
     unit: form.unit.trim(),
+    options: { colors: optionText.colors.map((item) => item.trim()).filter(Boolean), sizes: optionText.sizes.map((item) => item.trim()).filter(Boolean) },
+    variants: buildVariants(),
   };
   try {
     if (editing.value && selected.value)
@@ -673,6 +689,8 @@ watch(detailOpen, (isOpen) => {
             :rows="2"
             maxlength="2000"
         /></label>
+        <label><span>สีสินค้า</span><a-select v-model:value="optionText.colors" mode="tags" :token-separators="[',']" :options="[]" placeholder="พิมพ์สี แล้วกด Enter" /></label>
+        <label><span>ไซซ์สินค้า</span><a-select v-model:value="optionText.sizes" mode="tags" :token-separators="[',']" :options="[]" placeholder="พิมพ์ไซซ์ แล้วกด Enter" /></label>
         <label
           ><span>{{ t("category") }} *</span
           ><a-select v-model:value="form.categoryId" required
@@ -691,19 +709,6 @@ watch(detailOpen, (isOpen) => {
               :key="item.id"
               :value="Number(item.id)"
               >{{ item.name }}</a-select-option
-            ></a-select
-          ></label
-        ><label
-          ><span>{{ t("supplier") }}</span
-          ><a-select
-            v-model:value="form.supplierIds"
-            mode="multiple"
-            allow-clear
-            ><a-select-option
-              v-for="item in suppliers"
-              :key="item.id"
-              :value="Number(item.id)"
-              >{{ item.companyName || item.name }}</a-select-option
             ></a-select
           ></label
         ><label

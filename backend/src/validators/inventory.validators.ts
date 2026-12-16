@@ -5,7 +5,7 @@ const quantity = z.string().regex(/^(0|[1-9]\d*)(\.\d{1,4})?$/).refine((value) =
 const cost = z.string().regex(/^(0|[1-9]\d*)(\.\d{1,4})?$/);
 const nullableId = id.nullable().optional();
 const lotInput = z.object({ lotNumber: z.string().trim().min(1).max(100), manufacturedOn: z.string().date().nullable().optional(), expiresOn: z.string().date().nullable().optional() }).strict().refine((lot) => !lot.manufacturedOn || !lot.expiresOn || lot.manufacturedOn <= lot.expiresOn, { message: 'Manufacture date must not be after expiry date', path: ['expiresOn'] });
-const commonLine = z.object({ productId: id, locationId: nullableId, quantity, remark: z.string().max(500).nullable().optional() });
+const commonLine = z.object({ productId: id, variantId: nullableId, locationId: nullableId, quantity, remark: z.string().max(500).nullable().optional() });
 const stockInLine = commonLine.extend({ unitCost: cost, lot: lotInput.optional(), serialNumbers: z.array(z.string().trim().min(1).max(160)).max(500).optional() }).strict();
 const stockOutLine = commonLine.extend({ lotId: nullableId, serialIds: z.array(id).max(500).optional() }).strict();
 

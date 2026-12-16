@@ -60,15 +60,20 @@ export const Product = define('products', {
   id, sku: { type: DataTypes.STRING(64), allowNull: false, unique: true }, barcode: { type: DataTypes.STRING(128), allowNull: true, unique: true },
   name: { type: DataTypes.STRING(200), allowNull: false }, description: { type: DataTypes.TEXT, allowNull: true }, categoryId: foreignId(), brandId: foreignId(true), unitId: foreignId(),
   costPrice: money(), sellingPrice: money(), minimumStock: qty(), maximumStock: qty(true), reorderPoint: qty(),
-  trackingType: { type: DataTypes.ENUM(...TrackingType), allowNull: false, defaultValue: 'NORMAL' }, status: { type: DataTypes.ENUM(...ProductStatus), allowNull: false, defaultValue: 'ACTIVE' },
+  trackingType: { type: DataTypes.ENUM(...TrackingType), allowNull: false, defaultValue: 'NORMAL' }, status: { type: DataTypes.ENUM(...ProductStatus), allowNull: false, defaultValue: 'ACTIVE' }, options: { type: DataTypes.JSON, allowNull: true },
 }, { indexes: [{ name: 'idx_products_name', fields: ['name'] }, { name: 'idx_products_category_status', fields: ['category_id', 'status'] }], paranoid: true, deletedAt: 'deleted_at' });
+export const ProductVariant = define('product_variants', {
+  id, productId: foreignId(), sku: { type: DataTypes.STRING(64), allowNull: false, unique: true },
+  color: { type: DataTypes.STRING(80), allowNull: true }, size: { type: DataTypes.STRING(80), allowNull: true },
+  costPrice: money(true), sellingPrice: money(true), status: { type: DataTypes.ENUM('ACTIVE', 'INACTIVE'), allowNull: false, defaultValue: 'ACTIVE' },
+}, { indexes: [{ name: 'idx_product_variants_product', fields: ['product_id'] }, { name: 'idx_product_variants_option', fields: ['product_id', 'color', 'size'] }] });
 export const ProductImage = define('product_images', { id, productId: foreignId(), storageKey: { type: DataTypes.STRING(1024), allowNull: false }, originalName: { type: DataTypes.STRING(255), allowNull: false }, mimeType: { type: DataTypes.STRING(100), allowNull: false }, sizeBytes: { type: DataTypes.BIGINT.UNSIGNED, allowNull: false }, sortOrder: { type: DataTypes.INTEGER.UNSIGNED, allowNull: false, defaultValue: 0 }, isPrimary: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: false } }, { createdAt: 'createdAt', updatedAt: 'updatedAt', indexes: [{ name: 'idx_product_images_sort', fields: ['product_id', 'sort_order'] }] });
 export const ProductSupplier = define('product_suppliers', { productId: { ...foreignId(), primaryKey: true }, supplierId: { ...foreignId(), primaryKey: true }, supplierSku: { type: DataTypes.STRING(64), allowNull: true }, unitCost: money(true), leadTimeDays: { type: DataTypes.INTEGER.UNSIGNED, allowNull: true }, isPreferred: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: false } }, { timestamps: true, createdAt: 'created_at', updatedAt: 'updated_at', indexes: [{ name: 'idx_product_suppliers_supplier', fields: ['supplier_id'] }] });
 
 export const InventoryLot = define('inventory_lots', { id, productId: foreignId(), lotNumber: { type: DataTypes.STRING(100), allowNull: false }, manufactureDate: { type: DataTypes.DATEONLY, allowNull: true }, expirationDate: { type: DataTypes.DATEONLY, allowNull: true }, supplierId: foreignId(true), status: { type: DataTypes.ENUM('ACTIVE', 'QUARANTINED', 'EXPIRED', 'CLOSED'), allowNull: false, defaultValue: 'ACTIVE' }, remark: { type: DataTypes.TEXT, allowNull: true } }, { indexes: [{ name: 'uq_inventory_lot_product_number', unique: true, fields: ['product_id', 'lot_number'] }, { name: 'idx_inventory_lot_expiry', fields: ['expiration_date'] }] });
 export const InventorySerial = define('inventory_serials', { id, productId: foreignId(), serialNumber: { type: DataTypes.STRING(160), allowNull: false }, lotId: foreignId(true), warehouseId: foreignId(true), locationId: foreignId(true), status: { type: DataTypes.ENUM('IN_STOCK', 'RESERVED', 'IN_TRANSIT', 'SOLD', 'DAMAGED', 'LOST', 'RETIRED'), allowNull: false, defaultValue: 'IN_STOCK' }, receivedAt: { type: DataTypes.DATE, allowNull: true }, remark: { type: DataTypes.TEXT, allowNull: true } }, { indexes: [{ name: 'uq_inventory_serial_product_number', unique: true, fields: ['product_id', 'serial_number'] }, { name: 'idx_inventory_serial_location', fields: ['warehouse_id', 'location_id', 'status'] }] });
 export const InventoryBalance = define('inventory_balances', {
-  id, productId: foreignId(), warehouseId: foreignId(), locationId: foreignId(true), lotId: foreignId(true), serialId: foreignId(true),
+  id, productId: foreignId(), variantId: foreignId(true), warehouseId: foreignId(), locationId: foreignId(true), lotId: foreignId(true), serialId: foreignId(true),
   quantityOnHand: qty(), quantityReserved: qty(), quantityInTransit: qty(), averageUnitCost: money(), version: { type: DataTypes.INTEGER.UNSIGNED, allowNull: false, defaultValue: 0 },
 }, { indexes: [{ name: 'uq_inventory_dimension', unique: true, fields: ['product_id', 'warehouse_id', 'location_key', 'lot_key', 'serial_key'] }, { name: 'uq_inventory_serial_balance', unique: true, fields: ['serial_only_key'] }, { name: 'idx_inventory_warehouse_product', fields: ['warehouse_id', 'product_id'] }] });
 
@@ -78,7 +83,7 @@ export const StockDocument = define('stock_documents', {
   recipient: { type: DataTypes.STRING(160), allowNull: true }, reason: { type: DataTypes.STRING(500), allowNull: true }, remark: { type: DataTypes.TEXT, allowNull: true }, attachmentKeys: { type: DataTypes.JSON, allowNull: true },
   createdBy: foreignId(), approvedBy: foreignId(true), approvedAt: { type: DataTypes.DATE, allowNull: true }, submittedAt: { type: DataTypes.DATE, allowNull: true }, rejectedBy: foreignId(true), rejectedAt: { type: DataTypes.DATE, allowNull: true }, rejectionReason: { type: DataTypes.STRING(500), allowNull: true }, version: { type: DataTypes.INTEGER.UNSIGNED, allowNull: false, defaultValue: 0 },
 }, { indexes: [{ name: 'idx_stock_documents_status_date', fields: ['status', 'transaction_date'] }, { name: 'idx_stock_documents_warehouse', fields: ['warehouse_id', 'transaction_date'] }] });
-export const StockDocumentItem = define('stock_document_items', { id, documentId: foreignId(), lineNumber: { type: DataTypes.INTEGER.UNSIGNED, allowNull: false }, productId: foreignId(), locationId: foreignId(true), lotId: foreignId(true), serialId: foreignId(true), quantity: { type: DataTypes.DECIMAL(20, 4), allowNull: false }, unitCost: { type: DataTypes.DECIMAL(19, 4), allowNull: false, defaultValue: '0.0000' }, remark: { type: DataTypes.STRING(500), allowNull: true } }, { indexes: [{ name: 'uq_stock_document_line', unique: true, fields: ['document_id', 'line_number'] }, { name: 'idx_stock_document_item_product', fields: ['product_id'] }] });
+export const StockDocumentItem = define('stock_document_items', { id, documentId: foreignId(), lineNumber: { type: DataTypes.INTEGER.UNSIGNED, allowNull: false }, productId: foreignId(), variantId: foreignId(true), locationId: foreignId(true), lotId: foreignId(true), serialId: foreignId(true), quantity: { type: DataTypes.DECIMAL(20, 4), allowNull: false }, unitCost: { type: DataTypes.DECIMAL(19, 4), allowNull: false, defaultValue: '0.0000' }, remark: { type: DataTypes.STRING(500), allowNull: true } }, { indexes: [{ name: 'uq_stock_document_line', unique: true, fields: ['document_id', 'line_number'] }, { name: 'idx_stock_document_item_product', fields: ['product_id'] }] });
 export const StockDocumentItemSerialInput = define('stock_document_item_serial_inputs', {
   id, stockDocumentItemId: foreignId(), serialNumber: { type: DataTypes.STRING(160), allowNull: false },
 }, { indexes: [{ name: 'uq_doc_item_serial_input_item_number', unique: true, fields: ['stock_document_item_id', 'serial_number'] }] });
@@ -90,7 +95,7 @@ export const StockCount = define('stock_counts', { id, documentNumber: { type: D
 export const StockCountItem = define('stock_count_items', { id, countId: foreignId(), lineNumber: { type: DataTypes.INTEGER.UNSIGNED, allowNull: false }, productId: foreignId(), locationId: foreignId(true), lotId: foreignId(true), serialId: foreignId(true), systemQuantity: { type: DataTypes.DECIMAL(20, 4), allowNull: false }, countedQuantity: { type: DataTypes.DECIMAL(20, 4), allowNull: true }, varianceQuantity: { type: DataTypes.DECIMAL(20, 4), allowNull: true }, balanceVersionAtSnapshot: { type: DataTypes.INTEGER.UNSIGNED, allowNull: false }, reason: { type: DataTypes.STRING(500), allowNull: true } }, { indexes: [{ name: 'uq_stock_count_line', unique: true, fields: ['count_id', 'line_number'] }, { name: 'idx_stock_count_item_product', fields: ['product_id'] }] });
 
 export const StockMovement = define('stock_movements', {
-  id, movementKey: { type: DataTypes.STRING(128), allowNull: false, unique: true }, movementType: { type: DataTypes.ENUM(...MovementType), allowNull: false }, productId: foreignId(), warehouseId: foreignId(), locationId: foreignId(true), lotId: foreignId(true), serialId: foreignId(true),
+  id, movementKey: { type: DataTypes.STRING(128), allowNull: false, unique: true }, movementType: { type: DataTypes.ENUM(...MovementType), allowNull: false }, productId: foreignId(), variantId: foreignId(true), warehouseId: foreignId(), locationId: foreignId(true), lotId: foreignId(true), serialId: foreignId(true),
   stockDocumentId: foreignId(true), stockDocumentItemId: foreignId(true), stockTransferId: foreignId(true), stockTransferItemId: foreignId(true), stockCountId: foreignId(true), stockCountItemId: foreignId(true),
   quantity: { type: DataTypes.DECIMAL(20, 4), allowNull: false }, balanceBefore: { type: DataTypes.DECIMAL(20, 4), allowNull: false }, balanceAfter: { type: DataTypes.DECIMAL(20, 4), allowNull: false }, unitCost: { type: DataTypes.DECIMAL(19, 4), allowNull: false, defaultValue: '0.0000' }, averageCostAfter: { type: DataTypes.DECIMAL(19, 4), allowNull: false, defaultValue: '0.0000' }, createdBy: foreignId(), transactionDate: { type: DataTypes.DATE, allowNull: false }, remark: { type: DataTypes.STRING(500), allowNull: true }, createdAt: { type: DataTypes.DATE, allowNull: false, defaultValue: DataTypes.NOW },
 }, { timestamps: false, createdAt: false, updatedAt: false, indexes: [{ name: 'idx_stock_movement_product_date', fields: ['product_id', 'transaction_date'] }, { name: 'idx_stock_movement_warehouse_date', fields: ['warehouse_id', 'transaction_date'] }, { name: 'idx_stock_movement_source_document', fields: ['stock_document_id'] }, { name: 'idx_stock_movement_source_transfer', fields: ['stock_transfer_id'] }] });
@@ -120,6 +125,8 @@ export function associateModels() {
   Product.belongsTo(Category, { as: 'category', foreignKey: 'categoryId' });
   Product.belongsTo(Brand, { as: 'brand', foreignKey: 'brandId' });
   Product.belongsTo(Unit, { as: 'unit', foreignKey: 'unitId' });
+  Product.hasMany(ProductVariant, { as: 'variants', foreignKey: 'productId' });
+  ProductVariant.belongsTo(Product, { as: 'product', foreignKey: 'productId' });
   Product.hasMany(ProductImage, { as: 'images', foreignKey: 'productId' });
   Product.belongsToMany(Supplier, { through: ProductSupplier, as: 'suppliers', foreignKey: 'productId', otherKey: 'supplierId' });
   Supplier.belongsToMany(Product, { through: ProductSupplier, as: 'products', foreignKey: 'supplierId', otherKey: 'productId' });
@@ -127,6 +134,7 @@ export function associateModels() {
   Product.hasMany(InventoryBalance, { as: 'balances', foreignKey: 'productId' });
   Warehouse.hasMany(InventoryBalance, { as: 'balances', foreignKey: 'warehouseId' });
   InventoryBalance.belongsTo(Product, { as: 'product', foreignKey: 'productId' });
+  InventoryBalance.belongsTo(ProductVariant, { as: 'variant', foreignKey: 'variantId' });
   InventoryBalance.belongsTo(Warehouse, { as: 'warehouse', foreignKey: 'warehouseId' });
   InventoryBalance.belongsTo(WarehouseLocation, { as: 'location', foreignKey: 'locationId', onUpdate: 'RESTRICT', onDelete: 'RESTRICT' });
   InventoryBalance.belongsTo(InventoryLot, { as: 'lot', foreignKey: 'lotId', onUpdate: 'RESTRICT', onDelete: 'RESTRICT' });
@@ -141,6 +149,7 @@ export function associateModels() {
   StockDocument.belongsTo(User, { as: 'approver', foreignKey: 'approvedBy' });
   StockDocument.belongsTo(User, { as: 'rejector', foreignKey: 'rejectedBy' });
   StockDocumentItem.belongsTo(Product, { as: 'product', foreignKey: 'productId' });
+  StockDocumentItem.belongsTo(ProductVariant, { as: 'variant', foreignKey: 'variantId' });
   StockDocumentItem.belongsTo(InventoryLot, { as: 'lot', foreignKey: 'lotId' });
   StockDocumentItem.belongsTo(InventorySerial, { as: 'serial', foreignKey: 'serialId' });
   StockTransfer.hasMany(StockTransferItem, { as: 'items', foreignKey: 'transferId' });
@@ -161,6 +170,7 @@ export function associateModels() {
   StockCount.belongsTo(User, { as: 'approver', foreignKey: 'approvedBy' });
   StockCountItem.belongsTo(Product, { as: 'product', foreignKey: 'productId' });
   StockMovement.belongsTo(Product, { as: 'product', foreignKey: 'productId' });
+  StockMovement.belongsTo(ProductVariant, { as: 'variant', foreignKey: 'variantId' });
   StockMovement.belongsTo(Warehouse, { as: 'warehouse', foreignKey: 'warehouseId' });
   StockMovement.belongsTo(StockDocument, { as: 'stockDocument', foreignKey: 'stockDocumentId', onUpdate: 'RESTRICT', onDelete: 'RESTRICT' });
   StockMovement.belongsTo(StockDocumentItem, { as: 'stockDocumentItem', foreignKey: 'stockDocumentItemId', onUpdate: 'RESTRICT', onDelete: 'RESTRICT' });
@@ -180,6 +190,7 @@ export const models = {
   User, Role, Permission, UserRole, RolePermission, UserWarehouse, RefreshToken, LoginHistory,
   Category, Brand, Supplier, Unit, Warehouse, WarehouseLocation,
   Product, ProductImage, ProductSupplier,
+  ProductVariant,
   InventoryBalance, InventoryLot, InventorySerial,
   StockDocument, StockDocumentItem, StockDocumentItemSerialInput, StockTransfer, StockTransferItem, StockCount, StockCountItem, StockMovement,
   Notification, AuditLog, SystemSetting, DocumentSequence, IdempotencyKey, OutboxEvent,

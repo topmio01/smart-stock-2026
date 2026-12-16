@@ -5,6 +5,8 @@ import { validateRequest } from '../middlewares/validate-request';
 import { productListSchema, productPatchSchema, productSchema } from '../validators/products.validators';
 import { productsController } from '../controllers/products.controller';
 import { productImagesController, receiveProductImage } from '../controllers/product-images.controller';
+import { productVariantsController } from '../controllers/product-variants.controller';
+import { productVariantBulkSchema, productVariantPatchSchema, productVariantSchema } from '../validators/product-variants.validators';
 
 export function createProductsRouter(): Router {
   const router = Router();
@@ -14,6 +16,10 @@ export function createProductsRouter(): Router {
   router.post('/:id/images', requirePermission('products.update'), receiveProductImage, productImagesController.upload);
   router.get('/:id/images/:imageId/download', requirePermission('products.read'), productImagesController.download);
   router.delete('/:id/images/:imageId', requirePermission('products.update'), productImagesController.remove);
+  router.get('/:productId/variants', requirePermission('products.read'), productVariantsController.list);
+  router.post('/:productId/variants', requirePermission('products.update'), validateRequest(productVariantSchema), productVariantsController.create);
+  router.post('/:productId/variants/bulk', requirePermission('products.update'), validateRequest(productVariantBulkSchema), productVariantsController.bulkCreate);
+  router.patch('/:productId/variants/:variantId', requirePermission('products.update'), validateRequest(productVariantPatchSchema), productVariantsController.update);
   router.get('/barcode/:barcode', requirePermission('products.read'), productsController.byBarcode);
   router.get('/:id/balances', requirePermission('products.read'), productsController.balances);
   router.get('/:id/movements', requirePermission('products.read'), productsController.movements);

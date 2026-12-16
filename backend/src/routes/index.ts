@@ -8,12 +8,18 @@ import { createInventoryRouter, stockInRouter, stockOutRouter } from './inventor
 import { createCountsRouter, createTransfersRouter } from './transfers-counts.routes.js';
 import { createDashboardRouter, createNotificationsRouter, createReportsRouter } from './phase5.routes.js';
 import { createUsersRouter } from './users.routes.js';
+import { createAddressRouter } from './address.routes.js';
+import { createOrdersRouter } from './orders.routes.js';
+import { createStoreProductsRouter } from './store-products.routes.js';
 
 type RateLimiters = ReturnType<typeof createRateLimiters>;
 
 export function createApiRouter(authService: AuthService, limiters: RateLimiters): Router {
   const router = Router();
   router.get('/health', (_req, res) => res.status(200).json({ data: { status: 'ok' } }));
+  router.use('/address', createAddressRouter());
+  router.use('/orders', createOrdersRouter());
+  router.use('/store/products', createStoreProductsRouter());
   router.use('/auth', createAuthRouter(authService, limiters));
   router.use('/products', createProductsRouter());
   router.use('/categories', createMasterDataRouter('categories'));

@@ -9,6 +9,8 @@ const productFields = z.object({
   unit: z.string().trim().min(1).max(24).optional(), unitId: z.coerce.number().int().positive().optional(), costPrice: optionalDecimal, sellingPrice: optionalDecimal,
   minimumStock: optionalDecimal, maximumStock: optionalDecimal.nullable(), reorderPoint: optionalDecimal,
   trackingType: z.enum(['NORMAL', 'LOT', 'SERIAL']).optional(), status: z.enum(['ACTIVE', 'INACTIVE', 'DISCONTINUED']).optional(),
+  options: z.object({ colors: z.array(z.string().trim().min(1).max(80)).max(30).optional(), sizes: z.array(z.string().trim().min(1).max(80)).max(30).optional() }).nullable().optional(),
+  variants: z.array(z.object({ sku: z.string().trim().min(1).max(64), color: z.string().trim().min(1).max(80).nullable().optional(), size: z.string().trim().min(1).max(80).nullable().optional(), costPrice: optionalDecimal.nullable().optional(), sellingPrice: optionalDecimal.nullable().optional() }).strict()).max(900).optional(),
 }).strict();
 export const productSchema = productFields.refine((value) => Boolean(value.unit || value.unitId), { message: 'A unit or unitId is required', path: ['unit'] });
 export const productPatchSchema = productFields.partial().refine((value) => Object.keys(value).length > 0, 'At least one field is required');

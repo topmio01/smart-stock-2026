@@ -59,6 +59,26 @@ const migrations = [
     name: '20261214000300-stock-transfers-rejected-status',
     run: async (queryInterface: import('sequelize').QueryInterface) => (await import('./20261214000300-stock-transfers-rejected-status.js')).up(queryInterface),
   },
+  {
+    name: '20261216000100-thai-address',
+    run: async (queryInterface: import('sequelize').QueryInterface) => (await import('./20261216000100-thai-address.js')).up(queryInterface),
+  },
+  {
+    name: '20261216000200-orders',
+    run: async (queryInterface: import('sequelize').QueryInterface) => (await import('./20261216000200-orders.js')).up(queryInterface),
+  },
+  {
+    name: '20261216000300-product-options',
+    run: async (queryInterface: import('sequelize').QueryInterface) => (await import('./20261216000300-product-options.js')).up(queryInterface),
+  },
+  {
+    name: '20261216000400-product-variants',
+    run: async (queryInterface: import('sequelize').QueryInterface) => (await import('./20261216000400-product-variants.js')).up(queryInterface),
+  },
+  {
+    name: '20261216000500-order-payment',
+    run: async (queryInterface: import('sequelize').QueryInterface) => (await import('./20261216000500-order-payment.js')).up(queryInterface),
+  },
 ];
 
 async function main() {
