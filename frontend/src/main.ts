@@ -15,6 +15,8 @@ import './customer-auth.css'
 import './customer-account.css'
 import './store-account-menu.css'
 import './customer-address.css'
+// Must stay last: shared storefront colours and button style override the per-page rules above.
+import './store-theme.css'
 import App from './App.vue'
 import { router } from './router'
 

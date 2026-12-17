@@ -1,0 +1,402 @@
+/* Storefront theme: one set of colours and one button style for every store page.
+   Loaded last in main.ts so it overrides the older per-page button rules. */
+:root {
+  --store-ink: #332600;
+  --store-ink-hover: #4a3800;
+  --store-on-ink: #fff6cc;
+  --store-accent: #f5b400;
+  --store-accent-soft: #fff0a8;
+  --store-line: #f1e3b3;
+  --store-muted: #8a7642;
+  --store-radius: 12px;
+  --store-focus: 0 0 0 3px rgba(245, 180, 0, .45);
+}
+/* Primary actions: add to bag, checkout, next step, back to store, sign in, register, order buttons. */
+.storefront .detail-add-button,
+.customer-auth-page .detail-add-button,
+.customer-account-page .detail-add-button,
+.storefront .store-primary-button,
+.customer-auth-page .store-primary-button,
+.customer-account-page .store-primary-button,
+.storefront .cart-checkout-button,
+.customer-auth-page .cart-checkout-button,
+.customer-account-page .cart-checkout-button,
+.storefront .checkout-next-button,
+.customer-auth-page .checkout-next-button,
+.customer-account-page .checkout-next-button,
+.storefront .pd-add,
+.customer-auth-page .pd-add,
+.customer-account-page .pd-add,
+.storefront .customer-shop-button,
+.customer-auth-page .customer-shop-button,
+.customer-account-page .customer-shop-button,
+.storefront .customer-payment-submit,
+.customer-auth-page .customer-payment-submit,
+.customer-account-page .customer-payment-submit {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-height: 50px;
+  padding: 0 24px;
+  border: 0;
+  border-radius: var(--store-radius);
+  background: var(--store-ink);
+  color: var(--store-on-ink);
+  font: inherit;
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: .01em;
+  text-decoration: none;
+  cursor: pointer;
+  box-shadow: 0 8px 20px rgba(51, 38, 0, .18), inset 0 -2px 0 rgba(0, 0, 0, .18);
+  transition: background .18s ease, transform .12s ease, box-shadow .18s ease;
+}
+.storefront .cart-checkout-button,
+.customer-auth-page .cart-checkout-button,
+.customer-account-page .cart-checkout-button,
+.storefront .checkout-next-button,
+.customer-auth-page .checkout-next-button,
+.customer-account-page .checkout-next-button { width: 100%; }
+.storefront .detail-add-button:hover:not(:disabled),
+.customer-auth-page .detail-add-button:hover:not(:disabled),
+.customer-account-page .detail-add-button:hover:not(:disabled),
+.storefront .store-primary-button:hover,
+.customer-auth-page .store-primary-button:hover,
+.customer-account-page .store-primary-button:hover,
+.storefront .cart-checkout-button:hover,
+.customer-auth-page .cart-checkout-button:hover,
+.customer-account-page .cart-checkout-button:hover,
+.storefront .checkout-next-button:hover:not(:disabled),
+.customer-auth-page .checkout-next-button:hover:not(:disabled),
+.customer-account-page .checkout-next-button:hover:not(:disabled),
+.storefront .pd-add:hover:not(:disabled),
+.customer-auth-page .pd-add:hover:not(:disabled),
+.customer-account-page .pd-add:hover:not(:disabled),
+.storefront .customer-shop-button:hover,
+.customer-auth-page .customer-shop-button:hover,
+.customer-account-page .customer-shop-button:hover,
+.storefront .customer-payment-submit:hover:not(:disabled),
+.customer-auth-page .customer-payment-submit:hover:not(:disabled),
+.customer-account-page .customer-payment-submit:hover:not(:disabled) {
+  background: var(--store-ink-hover);
+  box-shadow: 0 10px 24px rgba(51, 38, 0, .24), inset 0 -2px 0 rgba(0, 0, 0, .18);
+  transform: translateY(-1px);
+}
+.storefront .detail-add-button:active:not(:disabled),
+.customer-auth-page .detail-add-button:active:not(:disabled),
+.customer-account-page .detail-add-button:active:not(:disabled),
+.storefront .store-primary-button:active,
+.customer-auth-page .store-primary-button:active,
+.customer-account-page .store-primary-button:active,
+.storefront .cart-checkout-button:active,
+.customer-auth-page .cart-checkout-button:active,
+.customer-account-page .cart-checkout-button:active,
+.storefront .checkout-next-button:active:not(:disabled),
+.customer-auth-page .checkout-next-button:active:not(:disabled),
+.customer-account-page .checkout-next-button:active:not(:disabled),
+.storefront .pd-add:active:not(:disabled),
+.customer-auth-page .pd-add:active:not(:disabled),
+.customer-account-page .pd-add:active:not(:disabled) { transform: translateY(0); box-shadow: 0 4px 10px rgba(51, 38, 0, .18); }
+.storefront .detail-add-button:focus-visible,
+.customer-auth-page .detail-add-button:focus-visible,
+.customer-account-page .detail-add-button:focus-visible,
+.storefront .store-primary-button:focus-visible,
+.customer-auth-page .store-primary-button:focus-visible,
+.customer-account-page .store-primary-button:focus-visible,
+.storefront .cart-checkout-button:focus-visible,
+.customer-auth-page .cart-checkout-button:focus-visible,
+.customer-account-page .cart-checkout-button:focus-visible,
+.storefront .checkout-next-button:focus-visible,
+.customer-auth-page .checkout-next-button:focus-visible,
+.customer-account-page .checkout-next-button:focus-visible,
+.storefront .pd-add:focus-visible,
+.customer-auth-page .pd-add:focus-visible,
+.customer-account-page .pd-add:focus-visible,
+.storefront .customer-shop-button:focus-visible,
+.customer-auth-page .customer-shop-button:focus-visible,
+.customer-account-page .customer-shop-button:focus-visible,
+.storefront .customer-payment-submit:focus-visible,
+.customer-auth-page .customer-payment-submit:focus-visible,
+.customer-account-page .customer-payment-submit:focus-visible { outline: none; box-shadow: var(--store-focus); }
+/* The arrow nudges forward on hover,
+like the reference button. */
+.storefront .detail-add-button svg,
+.customer-auth-page .detail-add-button svg,
+.customer-account-page .detail-add-button svg,
+.storefront .store-primary-button svg,
+.customer-auth-page .store-primary-button svg,
+.customer-account-page .store-primary-button svg,
+.storefront .cart-checkout-button svg,
+.customer-auth-page .cart-checkout-button svg,
+.customer-account-page .cart-checkout-button svg,
+.storefront .checkout-next-button svg,
+.customer-auth-page .checkout-next-button svg,
+.customer-account-page .checkout-next-button svg,
+.storefront .pd-add svg,
+.customer-auth-page .pd-add svg,
+.customer-account-page .pd-add svg,
+.storefront .customer-shop-button svg,
+.customer-auth-page .customer-shop-button svg,
+.customer-account-page .customer-shop-button svg,
+.storefront .customer-payment-submit svg,
+.customer-auth-page .customer-payment-submit svg,
+.customer-account-page .customer-payment-submit svg { flex: 0 0 auto; color: var(--store-accent); transition: transform .18s ease; }
+.storefront .detail-add-button:hover:not(:disabled) svg,
+.customer-auth-page .detail-add-button:hover:not(:disabled) svg,
+.customer-account-page .detail-add-button:hover:not(:disabled) svg,
+.storefront .store-primary-button:hover svg,
+.customer-auth-page .store-primary-button:hover svg,
+.customer-account-page .store-primary-button:hover svg,
+.storefront .cart-checkout-button:hover svg,
+.customer-auth-page .cart-checkout-button:hover svg,
+.customer-account-page .cart-checkout-button:hover svg,
+.storefront .checkout-next-button:hover:not(:disabled) svg,
+.customer-auth-page .checkout-next-button:hover:not(:disabled) svg,
+.customer-account-page .checkout-next-button:hover:not(:disabled) svg { transform: translateX(3px); }
+.storefront .detail-add-button:disabled,
+.customer-auth-page .detail-add-button:disabled,
+.customer-account-page .detail-add-button:disabled,
+.storefront .checkout-next-button:disabled,
+.customer-auth-page .checkout-next-button:disabled,
+.customer-account-page .checkout-next-button:disabled,
+.storefront .pd-add:disabled,
+.customer-auth-page .pd-add:disabled,
+.customer-account-page .pd-add:disabled,
+.storefront .customer-payment-submit:disabled,
+.customer-auth-page .customer-payment-submit:disabled,
+.customer-account-page .customer-payment-submit:disabled { background: #ece6d3; color: #a39673; box-shadow: none; cursor: not-allowed; transform: none; }
+.storefront .detail-add-button:disabled svg,
+.customer-auth-page .detail-add-button:disabled svg,
+.customer-account-page .detail-add-button:disabled svg,
+.storefront .checkout-next-button:disabled svg,
+.customer-auth-page .checkout-next-button:disabled svg,
+.customer-account-page .checkout-next-button:disabled svg,
+.storefront .pd-add:disabled svg,
+.customer-auth-page .pd-add:disabled svg,
+.customer-account-page .pd-add:disabled svg { color: currentColor; }
+/* "Added to bag" confirmation keeps the success colour. */
+.storefront .pd-add.done { background: #15803d; color: #fff; }
+.storefront .pd-add.done svg,
+.customer-auth-page .pd-add.done svg,
+.customer-account-page .pd-add.done svg { color: #fff; }
+/* Secondary actions share the same shape with an outline. */
+.storefront .pd-buy-now,
+.customer-auth-page .pd-buy-now,
+.customer-account-page .pd-buy-now,
+.storefront .store-back-link,
+.customer-auth-page .store-back-link,
+.customer-account-page .store-back-link {
+  border-radius: var(--store-radius);
+}
+.storefront .pd-buy-now,
+.customer-auth-page .pd-buy-now,
+.customer-account-page .pd-buy-now { min-height: 50px; border: 1.5px solid var(--store-ink); color: var(--store-ink); font-size: 15px; }
+.storefront .pd-buy-now:hover,
+.customer-auth-page .pd-buy-now:hover,
+.customer-account-page .pd-buy-now:hover { background: var(--store-ink); color: var(--store-on-ink); }
+.storefront .store-back-link,
+.customer-auth-page .store-back-link,
+.customer-account-page .store-back-link { display: inline-flex; align-items: center; gap: 6px; color: var(--store-muted); font-weight: 600; text-decoration: none; }
+.storefront .store-back-link:hover,
+.customer-auth-page .store-back-link:hover,
+.customer-account-page .store-back-link:hover { color: var(--store-ink); }
+/* Order summary cards: readable sizes instead of 10–11px text. */
+.storefront .cart-summary { padding: 24px; border-radius: 16px; background: var(--store-accent-soft); color: var(--store-ink); }
+.storefront .cart-summary h2,
+.customer-auth-page .cart-summary h2,
+.customer-account-page .cart-summary h2 { font-size: 18px; }
+.storefront .cart-summary > div,
+.customer-auth-page .cart-summary > div,
+.customer-account-page .cart-summary > div { font-size: 14px; }
+.storefront .cart-summary .cart-total,
+.customer-auth-page .cart-summary .cart-total,
+.customer-account-page .cart-summary .cart-total { font-size: 16px; }
+.storefront .cart-summary .cart-total strong,
+.customer-auth-page .cart-summary .cart-total strong,
+.customer-account-page .cart-summary .cart-total strong { font-size: 20px; }
+.storefront .cart-secure-note,
+.customer-auth-page .cart-secure-note,
+.customer-account-page .cart-secure-note { display: block; margin-top: 12px; font-size: 12px; color: var(--store-muted); text-align: center; }
+/* Quantity steppers on every page. */
+.storefront .quantity-control { display: inline-flex; align-items: center; border: 1.5px solid var(--store-line); border-radius: var(--store-radius); background: #fff; overflow: hidden; }
+.storefront .quantity-control button,
+.customer-auth-page .quantity-control button,
+.customer-account-page .quantity-control button { width: 38px; height: 38px; border: 0; background: none; color: var(--store-ink); cursor: pointer; display: grid; place-items: center; }
+.storefront .quantity-control button:hover,
+.customer-auth-page .quantity-control button:hover,
+.customer-account-page .quantity-control button:hover { background: #fff8dc; }
+.storefront .quantity-control span,
+.customer-auth-page .quantity-control span,
+.customer-account-page .quantity-control span { min-width: 30px; text-align: center; font-weight: 700; color: var(--store-ink); }
+/* Announcement bar and error text. */
+.storefront .store-announcement { font-size: 12px; }
+.storefront .address-error,
+.customer-auth-page .address-error,
+.customer-account-page .address-error { padding: 10px 14px; border-radius: 10px; background: #fdecec; color: #b91c1c; font-size: 13px; }
+
+@media (max-width: 520px) {
+.storefront .detail-add-button,
+.customer-auth-page .detail-add-button,
+.customer-account-page .detail-add-button,
+.storefront .store-primary-button,
+.customer-auth-page .store-primary-button,
+.customer-account-page .store-primary-button,
+.storefront .cart-checkout-button,
+.customer-auth-page .cart-checkout-button,
+.customer-account-page .cart-checkout-button,
+.storefront .checkout-next-button,
+.customer-auth-page .checkout-next-button,
+.customer-account-page .checkout-next-button,
+.storefront .pd-add,
+.customer-auth-page .pd-add,
+.customer-account-page .pd-add { min-height: 48px; font-size: 14px; padding: 0 18px; }
+}
+@media (prefers-reduced-motion: reduce) {
+.storefront .detail-add-button,
+.customer-auth-page .detail-add-button,
+.customer-account-page .detail-add-button,
+.storefront .store-primary-button,
+.customer-auth-page .store-primary-button,
+.customer-account-page .store-primary-button,
+.storefront .cart-checkout-button,
+.customer-auth-page .cart-checkout-button,
+.customer-account-page .cart-checkout-button,
+.storefront .checkout-next-button,
+.customer-auth-page .checkout-next-button,
+.customer-account-page .checkout-next-button,
+.storefront .pd-add,
+.customer-auth-page .pd-add,
+.customer-account-page .pd-add,
+.storefront .pd-add svg,
+.customer-auth-page .pd-add svg,
+.customer-account-page .pd-add svg,
+.storefront .detail-add-button svg,
+.customer-auth-page .detail-add-button svg,
+.customer-account-page .detail-add-button svg,
+.storefront .store-primary-button svg,
+.customer-auth-page .store-primary-button svg,
+.customer-account-page .store-primary-button svg,
+.storefront .cart-checkout-button svg,
+.customer-auth-page .cart-checkout-button svg,
+.customer-account-page .cart-checkout-button svg,
+.storefront .checkout-next-button svg,
+.customer-auth-page .checkout-next-button svg,
+.customer-account-page .checkout-next-button svg { transition: none; }
+}
+
+
+/* Customer sign-in / register card. Buttons inherit the primary style above. */
+.customer-auth-page { background: radial-gradient(1200px 500px at 50% -10%, #fff3c4 0%, #fffaf0 55%); }
+.customer-auth-card { gap: 16px; padding: 36px 32px; border: 1px solid var(--store-line); border-radius: 22px; box-shadow: 0 20px 60px rgba(217, 167, 0, .14); }
+.customer-auth-card .store-kicker { margin: 0; font-size: 12px; letter-spacing: .16em; font-weight: 800; color: var(--store-accent); }
+.customer-auth-card h1 { font-size: 28px; font-weight: 800; color: var(--store-ink); }
+.customer-auth-card > p:not(.store-kicker):not(.address-error) { margin: -8px 0 4px; color: var(--store-muted); font-size: 14px; }
+.customer-auth-card label { font-size: 14px; color: var(--store-ink); }
+.customer-auth-card input { min-height: 48px; padding: 0 14px; border: 1.5px solid var(--store-line); border-radius: var(--store-radius); background: #fffdf7; color: var(--store-ink); transition: border-color .15s, box-shadow .15s; }
+.customer-auth-card input:focus { outline: none; border-color: var(--store-accent); box-shadow: var(--store-focus); background: #fff; }
+.customer-auth-card .detail-add-button { width: 100%; margin-top: 6px; }
+.customer-auth-card a { display: block; margin-top: 2px; padding: 8px; border-radius: 10px; color: var(--store-ink); font-size: 14px; font-weight: 600; text-decoration: none; }
+.customer-auth-card a:hover { background: #fff6d6; }
+
+/* Header, product cards, hero text and footer share the same palette. */
+.storefront .store-header,
+.customer-account-page .store-header { position: sticky; top: 0; z-index: 30; max-width: none; padding: 16px max(24px, calc((100vw - 1232px) / 2)); background: rgba(255, 250, 240, .9); backdrop-filter: saturate(1.4) blur(10px); border-bottom: 1px solid transparent; transition: border-color .2s, box-shadow .2s; }
+.storefront .store-header:hover,
+.customer-account-page .store-header:hover { border-bottom-color: var(--store-line); }
+.storefront .store-logo,
+.customer-account-page .store-logo { gap: 10px; color: var(--store-ink); text-decoration: none; }
+.storefront .store-logo-mark,
+.customer-account-page .store-logo-mark { border-radius: 12px; background: var(--store-accent); color: var(--store-ink); box-shadow: inset 0 -2px 0 rgba(0, 0, 0, .12); }
+.storefront .store-logo-dot,
+.customer-account-page .store-logo-dot { color: var(--store-accent); }
+.storefront .store-nav,
+.customer-account-page .store-nav { gap: 6px; font-size: 14px; }
+.storefront .store-nav a,
+.customer-account-page .store-nav a { padding: 8px 14px; border-radius: 999px; color: var(--store-ink); text-decoration: none; transition: background .15s, color .15s; }
+.storefront .store-nav a:hover,
+.customer-account-page .store-nav a:hover,
+.storefront .store-nav a.router-link-exact-active,
+.customer-account-page .store-nav a.router-link-exact-active { background: var(--store-accent-soft); color: var(--store-ink); }
+.storefront .store-search,
+.customer-account-page .store-search { width: 220px; padding: 0 14px; min-height: 40px; border: 1.5px solid var(--store-line); border-bottom-width: 1.5px; border-radius: 999px; background: #fff; color: var(--store-muted); transition: border-color .15s, box-shadow .15s; }
+.storefront .store-search:focus-within,
+.customer-account-page .store-search:focus-within { border-color: var(--store-accent); box-shadow: var(--store-focus); }
+.storefront .store-search input,
+.customer-account-page .store-search input { font-size: 14px; color: var(--store-ink); }
+.storefront .store-search input::placeholder,
+.customer-account-page .store-search input::placeholder { color: #b3a274; }
+.storefront .store-bag,
+.customer-account-page .store-bag,
+.storefront .store-account-trigger,
+.customer-account-page .store-account-trigger { display: grid; place-items: center; width: 42px; height: 42px; border-radius: 50%; color: var(--store-ink); transition: background .15s; }
+.storefront .store-bag:hover,
+.customer-account-page .store-bag:hover,
+.storefront .store-account-trigger:hover,
+.customer-account-page .store-account-trigger:hover { background: var(--store-accent-soft); }
+.storefront .store-bag span,
+.customer-account-page .store-bag span { top: 2px; right: 0; min-width: 18px; width: auto; height: 18px; padding: 0 5px; border: 2px solid #fffaf0; border-radius: 999px; background: var(--store-ink); color: var(--store-accent); font-size: 10px; font-weight: 800; }
+.storefront .store-text-link,
+.customer-account-page .store-text-link { color: var(--store-ink); font-size: 14px; text-decoration: none; }
+.storefront .store-text-link:hover,
+.customer-account-page .store-text-link:hover { color: var(--store-muted); }
+.storefront .store-filter-link,
+.customer-account-page .store-filter-link { padding: 8px 16px; border: 1.5px solid var(--store-line); border-radius: 999px; background: #fff; color: var(--store-ink); font-size: 13px; text-decoration: none; transition: background .15s, border-color .15s; }
+.storefront .store-filter-link:hover,
+.customer-account-page .store-filter-link:hover,
+.storefront .store-filter-link.active,
+.customer-account-page .store-filter-link.active { background: var(--store-ink); border-color: var(--store-ink); color: var(--store-on-ink); }
+.storefront .store-product-card,
+.customer-account-page .store-product-card { display: block; padding: 10px; border-radius: 20px; background: #fff; border: 1px solid #f6eccc; color: var(--store-ink); text-decoration: none; transition: transform .2s ease, box-shadow .2s ease, border-color .2s; }
+.storefront .store-product-card:hover,
+.customer-account-page .store-product-card:hover { transform: translateY(-4px); border-color: var(--store-line); box-shadow: 0 18px 40px rgba(51, 38, 0, .1); }
+.storefront .store-product-card:focus-visible,
+.customer-account-page .store-product-card:focus-visible { outline: none; box-shadow: var(--store-focus); }
+.storefront .product-visual,
+.customer-account-page .product-visual { height: 280px; border-radius: 14px; }
+.storefront .product-heart,
+.customer-account-page .product-heart { width: 34px; height: 34px; background: rgba(255, 255, 255, .92); color: var(--store-ink); box-shadow: 0 3px 10px rgba(0, 0, 0, .08); }
+.storefront .product-info,
+.customer-account-page .product-info { padding: 14px 6px 6px; }
+.storefront .product-info small,
+.customer-account-page .product-info small { font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--store-muted); }
+.storefront .product-info h3,
+.customer-account-page .product-info h3 { margin: 6px 0 10px; font-size: 15px; font-weight: 700; line-height: 1.35; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; min-height: 2.7em; }
+.storefront .product-price strong,
+.customer-account-page .product-price strong { font-size: 17px; font-weight: 800; color: var(--store-ink); }
+.storefront .product-price del,
+.customer-account-page .product-price del { font-size: 12px; color: #b7a671; }
+.storefront .out-stock,
+.customer-account-page .out-stock { margin-left: auto; padding: 3px 10px; border-radius: 999px; background: #fdecec; color: #b91c1c; font-size: 11px; font-weight: 700; }
+.storefront .store-hero-text,
+.customer-account-page .store-hero-text { font-size: 15px; color: #5c4d22; }
+.storefront .store-hero-note,
+.customer-account-page .store-hero-note { font-size: 12px; }
+.storefront .store-hero-note small,
+.customer-account-page .store-hero-note small { font-size: 11px; }
+.storefront .store-footer,
+.customer-account-page .store-footer { max-width: none; margin-top: 48px; padding: 32px max(24px, calc((100vw - 1232px) / 2)); background: var(--store-ink); color: #d9c78e; font-size: 13px; }
+.storefront .store-footer .store-logo,
+.customer-account-page .store-footer .store-logo { color: var(--store-on-ink); }
+.storefront .store-footer .store-logo-mark,
+.customer-account-page .store-footer .store-logo-mark { background: var(--store-accent); color: var(--store-ink); }
+.storefront .store-footer a,
+.customer-account-page .store-footer a { color: var(--store-on-ink); text-decoration: none; }
+.storefront .store-footer a:hover,
+.customer-account-page .store-footer a:hover { color: var(--store-accent); }
+.storefront .store-kicker,
+.customer-account-page .store-kicker { color: #b17d00; letter-spacing: .14em; font-weight: 800; }
+@media (max-width: 900px) {
+  .storefront .store-header, .customer-account-page .store-header { padding: 12px 16px; }
+  .storefront .store-search { width: 160px; }
+  .storefront .store-footer { padding: 28px 18px; }
+}
+@media (max-width: 520px) {
+  .storefront .product-visual { height: 190px; }
+  .storefront .store-product-card { padding: 8px; border-radius: 16px; }
+  .storefront .product-info h3 { font-size: 14px; }
+  .storefront .product-price strong { font-size: 15px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .storefront .store-product-card, .storefront .store-product-card:hover { transition: none; transform: none; }
+}
