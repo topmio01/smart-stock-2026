@@ -1,16 +1,21 @@
 <script setup lang="ts">
 import { onMounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
-import { ArrowLeft, CheckCircle2, MapPin, ShoppingBag, Truck } from '@lucide/vue'
+import { ArrowLeft, ArrowRight, CheckCircle2, Home, MapPin, Phone, ShoppingBag, Truck, UserRound } from '@lucide/vue'
 import { useStoreCart } from '../stores/storeCart'
 import { api } from '../services/api'
 import type { ApiEnvelope } from '../types/api'
+import { customerCsrfHeaders } from '../services/session'
+import { useCustomerAuthStore } from '../stores/customerAuth'
 
 interface AddressOption { code: string; nameTh: string; nameEn?: string; provinceCode?: string; districtCode?: string }
 interface PostalOption { postalCode: string }
+interface CustomerAddress { id: string; label: string; recipient: string; phone: string; address: string; provinceCode: string; districtCode: string; subdistrictCode: string; postalCode: string; isDefault: boolean }
+interface AddressNames { province?: string; district?: string; subdistrict?: string }
 
 const cart = useStoreCart()
 const router = useRouter()
+const customerAuth = useCustomerAuthStore()
 const submitted = ref(false)
 const orderNo = ref('')
 const addressError = ref('')
@@ -20,6 +25,11 @@ const subdistricts = ref<AddressOption[]>([])
 const postcodes = ref<PostalOption[]>([])
 const addressLoading = ref(false)
 const submitError = ref('')
+const saveAsDefault = ref(false)
+const savedAddresses = ref<CustomerAddress[]>([])
+const addressPickerOpen = ref(false)
+const addressFormModalOpen = ref(false)
+const addressNames = ref<Record<string, AddressNames>>({})
 const form = reactive({ name: '', phone: '', address: '', provinceCode: '', districtCode: '', subdistrictCode: '', postalCode: '' })
 
 function money(value: number) { return `฿${value.toLocaleString('th-TH')}` }
@@ -68,15 +78,70 @@ async function selectSubdistrict() {
   finally { addressLoading.value = false }
 }
 
+async function loadDefaultAddress() {
+  try {
+    const response = await api.get<ApiEnvelope<CustomerAddress[]>>('/customer/addresses')
+    savedAddresses.value = response.data.data
+    await Promise.all(savedAddresses.value.map(async (saved) => {
+      try {
+        const districtResponse = await api.get<ApiEnvelope<AddressOption[]>>('/address/districts', { params: { provinceCode: saved.provinceCode } })
+        const district = districtResponse.data.data.find((item) => item.code === saved.districtCode)
+        const subdistrictResponse = await api.get<ApiEnvelope<AddressOption[]>>('/address/subdistricts', { params: { districtCode: saved.districtCode } })
+        const subdistrict = subdistrictResponse.data.data.find((item) => item.code === saved.subdistrictCode)
+        const province = provinces.value.find((item) => item.code === saved.provinceCode)
+        addressNames.value[saved.id] = { province: province?.nameTh, district: district?.nameTh, subdistrict: subdistrict?.nameTh }
+      } catch { /* The address card can still show the stored codes if master data is unavailable. */ }
+    }))
+    const saved = savedAddresses.value.find((item) => item.isDefault) || savedAddresses.value[0]
+    if (!saved) return
+    form.name = saved.recipient; form.phone = saved.phone; form.address = saved.address; form.provinceCode = saved.provinceCode
+    await selectProvince(); form.districtCode = saved.districtCode
+    await selectDistrict(); form.subdistrictCode = saved.subdistrictCode
+    await selectSubdistrict(); form.postalCode = saved.postalCode
+  } catch { /* A first-time customer simply starts with an empty address form. */ }
+}
+
+function savedLocationLabel(saved: CustomerAddress) {
+  const names = addressNames.value[saved.id]
+  return `ตำบล/แขวง ${names?.subdistrict || saved.subdistrictCode} · อำเภอ/เขต ${names?.district || saved.districtCode} · จังหวัด ${names?.province || saved.provinceCode} · ${saved.postalCode}`
+}
+
+function currentLocationLabel() {
+  const saved = savedAddresses.value.find((item) => item.address === form.address && item.recipient === form.name)
+  const names = saved ? addressNames.value[saved.id] : undefined
+  const province = names?.province || provinces.value.find((item) => item.code === form.provinceCode)?.nameTh || form.provinceCode
+  const district = names?.district || districts.value.find((item) => item.code === form.districtCode)?.nameTh || form.districtCode
+  const subdistrict = names?.subdistrict || subdistricts.value.find((item) => item.code === form.subdistrictCode)?.nameTh || form.subdistrictCode
+  return `ตำบล/แขวง ${subdistrict} · อำเภอ/เขต ${district} · จังหวัด ${province} · ${form.postalCode}`
+}
+
+async function chooseAddress(saved: CustomerAddress) {
+  form.name = saved.recipient; form.phone = saved.phone; form.address = saved.address; form.provinceCode = saved.provinceCode
+  await selectProvince(); form.districtCode = saved.districtCode
+  await selectDistrict(); form.subdistrictCode = saved.subdistrictCode
+  await selectSubdistrict(); form.postalCode = saved.postalCode
+  addressPickerOpen.value = false; addressFormModalOpen.value = false
+}
+
+function startNewAddress() {
+  Object.assign(form, { name: '', phone: '', address: '', provinceCode: '', districtCode: '', subdistrictCode: '', postalCode: '' })
+  districts.value = []; subdistricts.value = []; postcodes.value = []
+  saveAsDefault.value = false
+  addressPickerOpen.value = false
+  addressFormModalOpen.value = savedAddresses.value.length > 0
+}
+
 async function submitOrder() {
   if (!form.name || !form.phone || !form.address || !form.provinceCode || !form.districtCode || !form.subdistrictCode || !form.postalCode || !cart.items.length) return
   submitError.value = ''
   try {
+    if (!await customerAuth.refresh()) { await router.replace({ name: 'customer-login', query: { redirect: '/store/checkout' } }); return }
+    if (saveAsDefault.value) await api.post('/customer/addresses', { label: 'ที่อยู่เริ่มต้น', recipient: form.name, phone: form.phone, address: form.address, provinceCode: form.provinceCode, districtCode: form.districtCode, subdistrictCode: form.subdistrictCode, postalCode: form.postalCode, isDefault: true }, { headers: customerCsrfHeaders() })
     const response = await api.post<ApiEnvelope<{ orderNo: string }>>('/orders', {
       customerName: form.name, customerPhone: form.phone, shippingAddress: form.address,
       provinceCode: form.provinceCode, districtCode: form.districtCode, subdistrictCode: form.subdistrictCode, postalCode: form.postalCode,
       items: cart.items.map((item) => ({ slug: item.slug, variantId: item.variantId, name: item.name, price: item.price, quantity: item.quantity, color: item.color, size: item.size })),
-    })
+    }, { headers: customerCsrfHeaders() })
     orderNo.value = response.data.data.orderNo
     sessionStorage.setItem(`jeffb-order:${orderNo.value}`, JSON.stringify({
       orderNo: orderNo.value,
@@ -89,7 +154,7 @@ async function submitOrder() {
   } catch { submitError.value = 'ไม่สามารถบันทึกคำสั่งซื้อได้ กรุณาลองใหม่อีกครั้ง' }
 }
 
-onMounted(() => { void loadProvinces() })
+onMounted(async () => { await loadProvinces(); await loadDefaultAddress() })
 </script>
 
 <template>
@@ -110,19 +175,38 @@ onMounted(() => { void loadProvinces() })
         <p class="checkout-muted">กรอกข้อมูลให้ครบเพื่อให้เราจัดส่งสินค้าได้ถูกต้อง</p>
         <p v-if="addressError" class="address-error">{{ addressError }}</p>
         <p v-if="submitError" class="address-error">{{ submitError }}</p>
-        <form @submit.prevent="submitOrder">
-          <label>ชื่อ-นามสกุล<input v-model="form.name" required placeholder="ชื่อผู้รับสินค้า" /></label>
-          <label>เบอร์โทรศัพท์<input v-model="form.phone" required type="tel" placeholder="08x-xxx-xxxx" /></label>
-          <label class="wide">ที่อยู่จัดส่ง<input v-model="form.address" required placeholder="บ้านเลขที่ ถนน ซอย หมู่บ้าน" /></label>
-          <label>จังหวัด<select v-model="form.provinceCode" required @change="selectProvince"><option value="">เลือกจังหวัด</option><option v-for="item in provinces" :key="item.code" :value="item.code">{{ item.nameTh }}</option></select></label>
-          <label>อำเภอ / เขต<select v-model="form.districtCode" required :disabled="!form.provinceCode" @change="selectDistrict"><option value="">เลือกอำเภอ / เขต</option><option v-for="item in districts" :key="item.code" :value="item.code">{{ item.nameTh }}</option></select></label>
-          <label>ตำบล / แขวง<select v-model="form.subdistrictCode" required :disabled="!form.districtCode" @change="selectSubdistrict"><option value="">เลือกตำบล / แขวง</option><option v-for="item in subdistricts" :key="item.code" :value="item.code">{{ item.nameTh }}</option></select></label>
-          <label>รหัสไปรษณีย์<select v-model="form.postalCode" required :disabled="!form.subdistrictCode"><option value="">เลือกรหัสไปรษณีย์</option><option v-for="item in postcodes" :key="item.postalCode" :value="item.postalCode">{{ item.postalCode }}</option></select></label>
+        <section v-if="savedAddresses.length" class="checkout-recipient-card">
+          <div class="checkout-recipient-heading"><span class="checkout-section-icon"><Home :size="15" /></span><div><strong>ที่อยู่จัดส่ง</strong><small>เลือกที่อยู่ที่ต้องการรับสินค้า</small></div></div>
+          <button type="button" class="checkout-address-card" @click="addressPickerOpen = true"><span class="checkout-address-label">⌾ {{ savedAddresses.find((item) => item.isDefault)?.label || 'บ้าน' }}</span><span>♙ {{ form.name || savedAddresses[0].recipient }}</span><span>♧ {{ form.phone || savedAddresses[0].phone }}</span><span>⌾ {{ form.address || savedAddresses[0].address }}</span><span class="checkout-address-location"><MapPin :size="13" /> {{ currentLocationLabel() }}</span><i>›</i></button>
+          <div class="checkout-address-actions"><button type="button" class="checkout-change-address" @click="addressPickerOpen = true">เปลี่ยนที่อยู่จัดส่ง</button><button type="button" class="checkout-add-inline" @click="startNewAddress">＋ เพิ่มที่อยู่ใหม่</button></div>
+        </section>
+        <section v-else class="checkout-new-customer-note">
+          <span class="checkout-section-icon"><UserRound :size="16" /></span>
+          <div><strong>เพิ่มที่อยู่จัดส่ง</strong><p>กรอกข้อมูลผู้รับสินค้าให้ครบถ้วน ระบบจะใช้ข้อมูลนี้สำหรับจัดส่งคำสั่งซื้อ</p></div>
+        </section>
+        <div v-if="savedAddresses.length && addressFormModalOpen" class="checkout-address-form-backdrop" @click="addressFormModalOpen = false"></div>
+        <form id="checkout-address-form" v-show="!savedAddresses.length || addressFormModalOpen" :class="{ 'checkout-address-form-modal': savedAddresses.length && addressFormModalOpen }" @submit.prevent="submitOrder">
+          <div v-if="savedAddresses.length && addressFormModalOpen" class="checkout-form-modal-header"><div><strong>เพิ่มที่อยู่ใหม่</strong><small>กรอกข้อมูลที่อยู่สำหรับคำสั่งซื้อนี้</small></div><button type="button" aria-label="ปิด" @click="addressFormModalOpen = false">×</button></div>
+          <section class="checkout-form-section">
+            <div class="checkout-section-title"><span>1</span><div><strong>ข้อมูลผู้รับสินค้า</strong><small>ชื่อและเบอร์โทรศัพท์สำหรับติดต่อจัดส่ง</small></div></div>
+            <label><span>ชื่อ-นามสกุล <em>*</em></span><div class="checkout-input-with-icon"><UserRound :size="16" /><input v-model="form.name" required autocomplete="name" placeholder="ชื่อผู้รับสินค้า" /></div></label>
+            <label><span>เบอร์โทรศัพท์ <em>*</em></span><div class="checkout-input-with-icon"><Phone :size="16" /><input v-model="form.phone" required type="tel" inputmode="tel" autocomplete="tel" placeholder="08x-xxx-xxxx" /></div></label>
+          </section>
+          <section class="checkout-form-section">
+            <div class="checkout-section-title"><span>2</span><div><strong>ที่อยู่สำหรับจัดส่ง</strong><small>ระบุที่อยู่โดยละเอียดเพื่อป้องกันการจัดส่งผิดพลาด</small></div></div>
+            <label class="wide"><span>บ้านเลขที่ ถนน ซอย หมู่บ้าน <em>*</em></span><div class="checkout-input-with-icon"><Home :size="16" /><input v-model="form.address" required autocomplete="street-address" placeholder="บ้านเลขที่ ถนน ซอย หมู่บ้าน" /></div></label>
+            <label><span>จังหวัด <em>*</em></span><select v-model="form.provinceCode" required @change="selectProvince"><option value="">เลือกจังหวัด</option><option v-for="item in provinces" :key="item.code" :value="item.code">{{ item.nameTh }}</option></select></label>
+            <label><span>อำเภอ / เขต <em>*</em></span><select v-model="form.districtCode" required :disabled="!form.provinceCode" @change="selectDistrict"><option value="">เลือกอำเภอ / เขต</option><option v-for="item in districts" :key="item.code" :value="item.code">{{ item.nameTh }}</option></select></label>
+            <label><span>ตำบล / แขวง <em>*</em></span><select v-model="form.subdistrictCode" required :disabled="!form.districtCode" @change="selectSubdistrict"><option value="">เลือกตำบล / แขวง</option><option v-for="item in subdistricts" :key="item.code" :value="item.code">{{ item.nameTh }}</option></select></label>
+            <label><span>รหัสไปรษณีย์ <em>*</em></span><select v-model="form.postalCode" required :disabled="!form.subdistrictCode"><option value="">เลือกรหัสไปรษณีย์</option><option v-for="item in postcodes" :key="item.postalCode" :value="item.postalCode">{{ item.postalCode }}</option></select></label>
+            <label class="save-default-address wide"><input v-model="saveAsDefault" type="checkbox" /> <span>บันทึกที่อยู่นี้เป็นที่อยู่เริ่มต้นสำหรับครั้งถัดไป</span></label>
+          </section>
           <p v-if="addressLoading" class="address-loading">กำลังโหลดข้อมูลที่อยู่…</p>
-          <div class="checkout-submit"><button type="submit" class="detail-add-button">ยืนยันคำสั่งซื้อ <CheckCircle2 :size="16" /></button></div>
+          <div v-if="savedAddresses.length && addressFormModalOpen" class="checkout-submit"><button type="submit" class="detail-add-button">ใช้ที่อยู่นี้และสั่งซื้อ <CheckCircle2 :size="16" /></button></div>
         </form>
       </div>
-      <aside class="cart-summary checkout-summary"><h2>สรุปคำสั่งซื้อ</h2><div v-for="item in cart.items" :key="item.slug" class="checkout-item"><span>{{ item.name }} × {{ item.quantity }}</span><strong>{{ money(item.price * item.quantity) }}</strong></div><hr /><div><span>ยอดสินค้า</span><strong>{{ money(cart.subtotal) }}</strong></div><div><span class="shipping-label"><Truck :size="14" /> EMS</span><strong>{{ money(cart.shipping) }}</strong></div><div class="cart-total"><span>ยอดรวม</span><strong>{{ money(cart.total) }}</strong></div><small class="cart-secure-note">ค่าส่ง EMS 40 บาทต่อออเดอร์</small></aside>
+      <div v-if="addressPickerOpen" class="checkout-address-overlay" @click.self="addressPickerOpen = false"><section class="checkout-address-modal"><header><h2>⌾ เลือกที่อยู่จัดส่ง</h2><button type="button" @click="addressPickerOpen = false">×</button></header><button v-for="saved in savedAddresses" :key="saved.id" type="button" class="checkout-address-option" :class="{ selected: form.address === saved.address }" @click="chooseAddress(saved)"><span class="checkout-address-label">⌾ {{ saved.label || 'บ้าน' }}</span><span>♙ {{ saved.recipient }}</span><span>♧ {{ saved.phone }}</span><span>⌾ {{ saved.address }}</span><span class="checkout-address-location"><MapPin :size="13" /> {{ savedLocationLabel(saved) }}</span></button><button type="button" class="checkout-add-address" @click="startNewAddress">＋ เพิ่มที่อยู่ใหม่</button></section></div>
+      <aside class="cart-summary checkout-summary"><h2>สรุปคำสั่งซื้อ</h2><div v-for="item in cart.items" :key="item.slug" class="checkout-item"><span>{{ item.name }} × {{ item.quantity }}</span><strong>{{ money(item.price * item.quantity) }}</strong></div><hr /><div><span>ยอดสินค้า</span><strong>{{ money(cart.subtotal) }}</strong></div><div><span class="shipping-label"><Truck :size="14" /> EMS</span><strong>{{ money(cart.shipping) }}</strong></div><div class="cart-total"><span>ยอดรวม</span><strong>{{ money(cart.total) }}</strong></div><small class="cart-secure-note">ค่าส่ง EMS 40 บาทต่อออเดอร์</small><button v-if="!addressFormModalOpen" type="submit" form="checkout-address-form" class="detail-add-button checkout-next-button">ไปขั้นตอนถัดไป <ArrowRight :size="16" /></button></aside>
     </div>
   </main>
 </template>

@@ -66,6 +66,31 @@ export interface AuthSnapshot {
   warehouseIds: string[]
 }
 
+export interface CustomerOrderSummary {
+  orderNo: string
+  status: string
+  customerName: string
+  subtotal: string
+  shippingFee: string
+  total: string
+  paymentStatus: string
+  trackingNo: string | null
+  createdAt: string
+}
+
+export interface CustomerOrderDetail extends CustomerOrderSummary {
+  customerPhone: string
+  shippingAddress: string
+  provinceCode: string
+  districtCode: string
+  subdistrictCode: string
+  postalCode: string
+  paymentAmount: string | null
+  paymentTransferredAt: string | null
+  paymentSlipData: string | null
+  items: Array<{ sku: string; productName: string; color: string | null; size: string | null; quantity: string; unitPrice: string; lineTotal: string }>
+}
+
 export interface LoginResponse {
   accessToken: string
   expiresAt?: string

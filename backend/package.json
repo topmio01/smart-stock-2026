@@ -24,6 +24,7 @@
     "test:phase5:read:api": "node --import tsx --test tests/integration/phase5-read.live.test.ts"
   },
   "dependencies": {
+    "argon2": "^0.44.0",
     "bcrypt": "^6.0.0",
     "cors": "^2.8.6",
     "dotenv": "^18.0.10",

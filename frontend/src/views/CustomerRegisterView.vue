@@ -1,0 +1,8 @@
+<script setup lang="ts">
+import { ref } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+import { useCustomerAuthStore } from '../stores/customerAuth'
+const auth = useCustomerAuthStore(); const router = useRouter(); const route = useRoute(); const phone = ref(''); const pin = ref(''); const confirmPin = ref(''); const displayName = ref(''); const error = ref('')
+async function submit() { error.value = ''; try { await auth.register(phone.value, pin.value, confirmPin.value, displayName.value || undefined); await router.replace(String(route.query.redirect || '/store')) } catch (e) { error.value = e instanceof Error ? e.message : 'สมัครสมาชิกไม่สำเร็จ' } }
+</script>
+<template><main class="customer-auth-page"><form class="customer-auth-card" @submit.prevent="submit"><p class="store-kicker">JEFFB STORE</p><h1>สมัครสมาชิก</h1><p>สมัครด้วยเบอร์โทรศัพท์และ PIN 6 หลัก</p><p v-if="error" class="address-error">{{ error }}</p><label>ชื่อ (ไม่บังคับ)<input v-model="displayName" autocomplete="name" /></label><label>เบอร์โทรศัพท์<input v-model="phone" type="tel" inputmode="tel" required autocomplete="tel" /></label><label>PIN 6 หลัก<input v-model="pin" type="password" inputmode="numeric" maxlength="6" pattern="\d{6}" required autocomplete="new-password" /></label><label>ยืนยัน PIN<input v-model="confirmPin" type="password" inputmode="numeric" maxlength="6" pattern="\d{6}" required autocomplete="new-password" /></label><button class="detail-add-button" :disabled="auth.loading">สมัครสมาชิก</button><RouterLink :to="{ name: 'customer-login', query: { redirect: route.query.redirect } }">มีบัญชีแล้ว? เข้าสู่ระบบ</RouterLink></form></main></template>

@@ -1,0 +1,39 @@
+.save-default-address { display: flex; align-items: center; gap: 8px; margin: 12px 0 14px; color: #66572e; font-size: 13px; cursor: pointer; }
+.save-default-address input { width: 16px; height: 16px; accent-color: #d89c00; }
+.checkout-recipient-card { margin: 18px 0; padding: 14px; border: 1px solid #dce2eb; border-radius: 14px; background: #fff; }
+.checkout-recipient-heading { display: flex; gap: 8px; align-items: center; margin-bottom: 12px; color: #173f9d; }
+.checkout-address-card, .checkout-address-option { position: relative; display: flex; flex-direction: column; gap: 5px; width: 100%; padding: 14px; border: 1px solid #dce2eb; border-radius: 12px; background: #fff; color: #59677d; text-align: left; font: inherit; font-size: 13px; cursor: pointer; }
+.checkout-address-card { border-color: #4c91ff; background: #f7faff; }
+.checkout-address-location { display: flex; align-items: flex-start; gap: 5px; padding-top: 2px; color: #59677d; font-size: 12px; line-height: 1.45; }
+.checkout-address-location svg { flex: 0 0 auto; margin-top: 2px; color: #8a9bb5; }
+.checkout-address-card i { position: absolute; right: 14px; top: 38%; font-size: 25px; font-style: normal; color: #9aa7ba; }
+.checkout-address-label { align-self: flex-start; padding: 3px 9px; border-radius: 10px; background: #edf4ff; color: #1765d1; font-size: 12px; }
+.checkout-address-overlay { position: fixed; z-index: 100; inset: 0; display: grid; place-items: center; padding: 18px; background: #17233c66; }
+.checkout-address-modal { width: min(100%, 560px); max-height: 80vh; overflow: auto; padding: 18px; border-radius: 18px; background: #fff; box-shadow: 0 18px 50px #17233c44; }
+.checkout-address-modal header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 16px; }.checkout-address-modal h2 { margin: 0; font-size: 18px; color: #26364f; }.checkout-address-modal header button { border: 0; background: transparent; color: #9aa7ba; font-size: 26px; cursor: pointer; }
+.checkout-address-option { margin-bottom: 10px; }.checkout-address-option.selected { border: 2px solid #418bff; background: #f7faff; }.checkout-add-address { width: 100%; padding: 12px; border: 1px dashed #4c91ff; border-radius: 10px; background: #fff; color: #1765d1; font-weight: 700; cursor: pointer; }
+.checkout-address-form-backdrop { position: fixed; z-index: 108; inset: 0; background: #17233c66; }
+.checkout-form-card form.checkout-address-form-modal { position: fixed; z-index: 109; top: 50%; left: 50%; width: min(calc(100vw - 36px), 720px); max-height: min(88vh, 760px); overflow-y: auto; margin: 0; padding: 22px; border: 1px solid #eadca8; border-radius: 18px; background: #fffef8; box-shadow: 0 22px 70px #17233c44; transform: translate(-50%, -50%); }
+.checkout-form-modal-header { grid-column: 1 / -1; display: flex; align-items: flex-start; justify-content: space-between; padding-bottom: 15px; border-bottom: 1px solid #eee1b6; }
+.checkout-form-modal-header strong { display: block; color: #332600; font-size: 19px; }
+.checkout-form-modal-header small { display: block; margin-top: 4px; color: #927f4e; font-size: 11px; }
+.checkout-form-modal-header button { width: 30px; height: 30px; border: 0; border-radius: 50%; background: #f5eed5; color: #806f3e; font-size: 22px; line-height: 1; cursor: pointer; }
+.checkout-address-actions { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.checkout-add-inline { margin: 9px 0 0; padding: 5px 0; border: 0; background: transparent; color: #1765d1; font: inherit; font-size: 11px; cursor: pointer; }
+@media(max-width:500px){.checkout-form-card form.checkout-address-form-modal{width:calc(100vw - 24px);max-height:92vh;padding:16px}.checkout-form-modal-header strong{font-size:17px}}
+
+/* Checkout address theme: keep the address flow consistent with JEFFB's yellow palette. */
+.checkout-recipient-card{border-color:#eadca8;background:#fffef8}
+.checkout-recipient-heading{color:#8a6200}
+.checkout-section-icon{background:#fff0b3;color:#a87500}
+.checkout-address-card{border-color:#d9a900;background:#fff9df;color:#66572e}
+.checkout-address-label{background:#fff0b3;color:#8a6200}
+.checkout-address-location{color:#806f3e}
+.checkout-address-location svg{color:#b58a16}
+.checkout-change-address,.checkout-add-inline{color:#a87500}
+.checkout-address-modal{border:1px solid #eadca8;background:#fffef8}
+.checkout-address-option{border-color:#eadca8;background:#fffef8;color:#66572e}
+.checkout-address-option.selected{border-color:#d9a900;background:#fff9df}
+.checkout-add-address{border-color:#d9a900;background:#fffef8;color:#a87500}
+.checkout-form-modal-header{border-color:#eadca8}
+.checkout-form-modal-header button{background:#fff0b3;color:#806f3e}

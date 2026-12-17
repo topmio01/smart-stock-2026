@@ -79,6 +79,10 @@ const migrations = [
     name: '20261216000500-order-payment',
     run: async (queryInterface: import('sequelize').QueryInterface) => (await import('./20261216000500-order-payment.js')).up(queryInterface),
   },
+  {
+    name: '20261216000600-customers',
+    run: async (queryInterface: import('sequelize').QueryInterface) => (await import('./20261216000600-customers.js')).up(queryInterface),
+  },
 ];
 
 async function main() {

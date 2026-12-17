@@ -1,6 +1,6 @@
 import axios, { type AxiosError, type InternalAxiosRequestConfig } from 'axios'
 import type { ApiEnvelope, ApiErrorEnvelope, RefreshResponse } from '../types/api'
-import { csrfHeaders, getAccessToken, setAccessToken } from './session'
+import { csrfHeaders, getAccessToken, getCustomerSessionToken, setAccessToken } from './session'
 
 const baseURL = (import.meta.env.VITE_API_BASE_URL || '/api/v1').replace(/\/$/, '')
 
@@ -33,6 +33,8 @@ async function refreshAccessToken() {
 api.interceptors.request.use((config) => {
   const token = getAccessToken()
   if (token) config.headers.set('Authorization', `Bearer ${token}`)
+  const customerSession = getCustomerSessionToken()
+  if (customerSession && config.url?.includes('/customer/')) config.headers.set('X-Customer-Session', customerSession)
   return config
 })
 
@@ -41,7 +43,7 @@ api.interceptors.response.use(
   async (unknownError: AxiosError<ApiErrorEnvelope>) => {
     const config = unknownError.config as (InternalAxiosRequestConfig & { _refreshAttempted?: boolean }) | undefined
     const requestUrl = config?.url ?? ''
-    const isAuthRequest = ['/auth/login', '/auth/refresh', '/auth/logout'].some((path) => requestUrl.includes(path))
+    const isAuthRequest = ['/auth/login', '/auth/refresh', '/auth/logout', '/customer/auth/'].some((path) => requestUrl.includes(path))
     if (unknownError.response?.status !== 401 || !config || isAuthRequest || config._refreshAttempted) {
       return Promise.reject(unknownError)
     }

@@ -11,16 +11,22 @@ import { createUsersRouter } from './users.routes.js';
 import { createAddressRouter } from './address.routes.js';
 import { createOrdersRouter } from './orders.routes.js';
 import { createStoreProductsRouter } from './store-products.routes.js';
+import { createCustomerAuthRouter } from './customer-auth.routes.js';
+import { CustomerAuthService } from '../services/customer-auth.service.js';
+import { createCustomerRouter } from './customer.routes.js';
 
 type RateLimiters = ReturnType<typeof createRateLimiters>;
 
 export function createApiRouter(authService: AuthService, limiters: RateLimiters): Router {
   const router = Router();
+  const customerAuthService = new CustomerAuthService();
   router.get('/health', (_req, res) => res.status(200).json({ data: { status: 'ok' } }));
   router.use('/address', createAddressRouter());
-  router.use('/orders', createOrdersRouter());
+  router.use('/orders', createOrdersRouter(customerAuthService));
   router.use('/store/products', createStoreProductsRouter());
   router.use('/auth', createAuthRouter(authService, limiters));
+  router.use('/customer/auth', createCustomerAuthRouter(limiters, customerAuthService));
+  router.use('/customer', createCustomerRouter(customerAuthService));
   router.use('/products', createProductsRouter());
   router.use('/categories', createMasterDataRouter('categories'));
   router.use('/brands', createMasterDataRouter('brands'));

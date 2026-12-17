@@ -1,14 +1,29 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
-import { ArrowRight, Heart, Menu, Search, ShoppingBag, Sparkles, Truck } from '@lucide/vue'
+import { computed, onMounted, ref, watch } from 'vue'
+import { useRouter } from 'vue-router'
+import { ArrowRight, ChevronDown, Heart, Menu, Search, ShoppingBag, Sparkles, Truck, UserRound } from '@lucide/vue'
 import { api } from '../services/api'
 import type { ApiEnvelope, StoreProduct } from '../types/api'
 import { useStoreCart } from '../stores/storeCart'
+import { useCustomerAuthStore } from '../stores/customerAuth'
 
 const products = ref<StoreProduct[]>([])
 const search = ref('')
 const loading = ref(true)
 const cart = useStoreCart()
+const customerAuth = useCustomerAuthStore()
+const router = useRouter()
+const accountMenuOpen = ref(false)
+watch(accountMenuOpen, (open) => {
+  if (open && !customerAuth.isAuthenticated) {
+    accountMenuOpen.value = false
+    void router.push({ name: 'customer-login', query: { redirect: '/store' } })
+  }
+})
+async function logoutCustomer() {
+  accountMenuOpen.value = false
+  if (customerAuth.isAuthenticated) await customerAuth.logout()
+}
 const filteredProducts = computed(() => {
   const q = search.value.trim().toLowerCase()
   return q ? products.value.filter((item) => item.name.toLowerCase().includes(q) || item.sku.toLowerCase().includes(q)) : products.value
@@ -25,6 +40,7 @@ onMounted(async () => {
   <main class="storefront">
     <div class="store-announcement"><Sparkles :size="14" /> ส่ง EMS ทั่วประเทศ · ช้อปง่ายจาก JEFFB STORE</div>
     <header class="store-header">
+      <div class="store-account-menu-wrap"><button class="store-account-trigger" type="button" aria-label="เมนูบัญชี" @click="accountMenuOpen = !accountMenuOpen"><UserRound :size="21" /><ChevronDown :size="14" /></button><div v-if="accountMenuOpen" class="store-account-menu"><strong>{{ customerAuth.customer?.displayName || 'bundit chatinunt' }}</strong><RouterLink to="/store" @click="accountMenuOpen = false">หน้าหลัก</RouterLink><RouterLink v-if="!customerAuth.isAuthenticated" to="/customer/login" @click="accountMenuOpen = false">เข้าสู่ระบบและความปลอดภัย</RouterLink><RouterLink v-else to="/customer/account" @click="accountMenuOpen = false">เข้าสู่ระบบและความปลอดภัย</RouterLink><RouterLink to="/customer/account" @click="accountMenuOpen = false">ที่อยู่จัดส่งสินค้า</RouterLink><RouterLink to="/customer/account" @click="accountMenuOpen = false">คำสั่งซื้อ</RouterLink><RouterLink to="/store" @click="accountMenuOpen = false">สินค้าที่ชื่นชอบ</RouterLink><RouterLink to="/store" @click="accountMenuOpen = false">ประวัติการดูสินค้า</RouterLink><RouterLink to="/store" @click="accountMenuOpen = false">คะแนนสะสม</RouterLink><RouterLink to="/store" @click="accountMenuOpen = false">โปรโมชั่นสิทธิพิเศษ</RouterLink><button v-if="customerAuth.isAuthenticated" type="button" @click="logoutCustomer">ออกจากระบบ</button></div></div>
       <button class="store-mobile-menu" aria-label="เปิดเมนู"><Menu :size="20" /></button>
       <RouterLink to="/store" class="store-logo"><span class="store-logo-mark"><ShoppingBag :size="21" /></span><span>JEFFB <span class="store-logo-dot">STORE</span></span></RouterLink>
       <nav class="store-nav"><a href="#new">หน้าแรก</a><a href="#shop">สินค้า</a><a href="#story">เรื่องราวของเรา</a></nav>

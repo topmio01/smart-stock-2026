@@ -1,0 +1,61 @@
+<script setup lang="ts">
+import { computed, onMounted, ref } from 'vue'
+import { useRouter } from 'vue-router'
+import { ArrowLeft, ChevronRight, ClipboardList, ImagePlus, LogOut, PackageCheck, ShoppingBag, Upload, UserRound, X } from '@lucide/vue'
+import { api, apiMessage } from '../services/api'
+import type { ApiEnvelope, CustomerOrderDetail, CustomerOrderSummary } from '../types/api'
+import { customerCsrfHeaders } from '../services/session'
+import { useCustomerAuthStore } from '../stores/customerAuth'
+
+const auth = useCustomerAuthStore(); const router = useRouter(); const orders = ref<CustomerOrderSummary[]>([]); const selected = ref<CustomerOrderDetail | null>(null); const error = ref(''); const loading = ref(true)
+const money = (value: unknown) => `฿${Number(value ?? 0).toLocaleString('th-TH', { minimumFractionDigits: 2 })}`
+const statusText: Record<string, string> = { PENDING: 'รอชำระเงิน', CONFIRMED: 'ยืนยันแล้ว', PACKING: 'กำลังจัดเตรียม', SHIPPED: 'จัดส่งแล้ว', DELIVERED: 'ส่งสำเร็จ', CANCELLED: 'ยกเลิก' }
+const paymentStatusText: Record<string, string> = { PENDING: 'รอชำระเงิน', VERIFYING: 'รอตรวจสอบการชำระเงิน', PAID: 'ชำระเงินแล้ว', REJECTED: 'หลักฐานไม่ผ่าน กรุณาส่งใหม่' }
+const slipPreview = ref(''); const transferAmount = ref(''); const transferredAt = ref(new Date().toISOString().slice(0, 16)); const paymentError = ref(''); const paymentSending = ref(false)
+const awaitingPaymentCount = computed(() => orders.value.filter((order) => order.paymentStatus === 'PENDING' || order.paymentStatus === 'REJECTED').length)
+const completedOrderCount = computed(() => orders.value.filter((order) => order.status === 'DELIVERED').length)
+const formatDate = (value: string) => new Date(value).toLocaleDateString('th-TH', { day: 'numeric', month: 'short', year: 'numeric' })
+async function load() { try { const response = await api.get<ApiEnvelope<CustomerOrderSummary[]>>('/customer/orders'); orders.value = response.data.data } catch (e) { error.value = apiMessage(e, 'โหลดประวัติคำสั่งซื้อไม่สำเร็จ') } finally { loading.value = false } }
+async function openOrder(orderNo: string) {
+  try {
+    selected.value = (await api.get<ApiEnvelope<CustomerOrderDetail>>(`/customer/orders/${encodeURIComponent(orderNo)}`)).data.data
+    slipPreview.value = selected.value.paymentSlipData || ''
+    transferAmount.value = String(selected.value.total || '')
+    transferredAt.value = new Date().toISOString().slice(0, 16)
+    paymentError.value = ''
+  } catch (e) { error.value = apiMessage(e, 'โหลดรายละเอียดคำสั่งซื้อไม่สำเร็จ') }
+}
+function selectSlip(event: Event) {
+  const file = (event.target as HTMLInputElement).files?.[0]
+  if (!file) return
+  if (!file.type.startsWith('image/')) { paymentError.value = 'กรุณาเลือกไฟล์รูปภาพเท่านั้น'; return }
+  if (file.size > 8 * 1024 * 1024) { paymentError.value = 'ขนาดรูปสลิปต้องไม่เกิน 8 MB'; return }
+  const reader = new FileReader(); reader.onload = () => { slipPreview.value = String(reader.result ?? ''); paymentError.value = '' }; reader.readAsDataURL(file)
+}
+async function submitSlip() {
+  if (!selected.value || !slipPreview.value || !transferAmount.value || paymentSending.value) return
+  paymentError.value = ''; paymentSending.value = true
+  try {
+    await api.post(`/orders/${encodeURIComponent(selected.value.orderNo)}/payment`, { amount: Number(transferAmount.value), transferredAt: new Date(transferredAt.value).toISOString(), slipData: slipPreview.value }, { headers: customerCsrfHeaders() })
+    selected.value.paymentStatus = 'VERIFYING'
+    selected.value.paymentAmount = transferAmount.value
+    selected.value.paymentTransferredAt = new Date(transferredAt.value).toISOString()
+    selected.value.paymentSlipData = slipPreview.value
+    const summary = orders.value.find((item) => item.orderNo === selected.value?.orderNo)
+    if (summary) summary.paymentStatus = 'VERIFYING'
+  } catch (e) { paymentError.value = apiMessage(e, 'ไม่สามารถส่งสลิปได้ กรุณาลองใหม่') } finally { paymentSending.value = false }
+}
+async function logout() { await auth.logout(); await router.replace('/store') }
+onMounted(() => { void load() })
+</script>
+<template>
+  <main class="customer-account-page">
+    <header class="customer-account-header"><div class="customer-account-header-inner"><RouterLink to="/store" class="customer-back-link"><ArrowLeft :size="16" /> กลับไปหน้าร้าน</RouterLink><RouterLink to="/store" class="store-logo">JEFFB <span>STORE</span></RouterLink><button class="customer-logout-button" @click="logout"><LogOut :size="15" /> ออกจากระบบ</button></div></header>
+    <section class="customer-account-wrap">
+      <section class="customer-account-hero"><div class="customer-avatar"><UserRound :size="25" /></div><div class="customer-hero-copy"><p class="customer-eyebrow">บัญชีของฉัน</p><h1>สวัสดี{{ auth.customer?.displayName ? ` ${auth.customer.displayName}` : '' }}</h1><p>เบอร์โทรศัพท์ {{ auth.customer?.phoneMasked }}</p></div><RouterLink to="/store" class="customer-shop-button"><ShoppingBag :size="16" /> เลือกซื้อสินค้า</RouterLink></section>
+      <div class="customer-account-stats"><div><span class="customer-stat-icon"><ClipboardList :size="17" /></span><small>คำสั่งซื้อทั้งหมด</small><strong>{{ orders.length }}</strong></div><div><span class="customer-stat-icon stat-waiting"><Upload :size="17" /></span><small>รอชำระเงิน</small><strong>{{ awaitingPaymentCount }}</strong></div><div><span class="customer-stat-icon stat-done"><PackageCheck :size="17" /></span><small>จัดส่งสำเร็จ</small><strong>{{ completedOrderCount }}</strong></div></div>
+      <section class="customer-orders-card"><div class="customer-section-title"><div><p class="customer-eyebrow">ORDER HISTORY</p><h2>ประวัติการสั่งซื้อ</h2><p class="customer-section-description">ติดตามคำสั่งซื้อและจัดการการชำระเงินของคุณ</p></div><RouterLink to="/store" class="customer-section-link">เลือกซื้อสินค้า <ChevronRight :size="14" /></RouterLink></div><p v-if="error" class="address-error">{{ error }}</p><div v-if="loading" class="customer-loading">กำลังโหลดข้อมูล...</div><div v-else-if="!orders.length" class="customer-empty"><ClipboardList :size="30" /><strong>ยังไม่มีประวัติการสั่งซื้อ</strong><span>เมื่อคุณสั่งซื้อ รายการจะแสดงที่นี่</span><RouterLink to="/store" class="customer-shop-button">เริ่มเลือกซื้อสินค้า</RouterLink></div><div v-else class="customer-order-list"><button v-for="order in orders" :key="order.orderNo" class="customer-order-row" @click="openOrder(order.orderNo)"><span class="customer-order-mark"><PackageCheck :size="19" /></span><span class="customer-order-main"><strong>{{ order.orderNo }}</strong><small>{{ formatDate(order.createdAt) }}</small></span><span class="customer-order-meta"><b>{{ money(order.total) }}</b><small :class="`customer-payment-status payment-${order.paymentStatus || 'PENDING'}`">{{ paymentStatusText[order.paymentStatus] || 'รอชำระเงิน' }}</small></span><ChevronRight class="customer-order-arrow" :size="18" /></button></div></section>
+    </section>
+    <div v-if="selected" class="customer-detail-overlay" @click.self="selected = null"><section class="customer-order-modal"><header class="customer-modal-header"><div><p class="customer-eyebrow">ORDER DETAIL</p><h2>{{ selected.orderNo }}</h2><small>{{ formatDate(selected.createdAt) }}</small></div><button class="customer-close-button" aria-label="ปิด" @click="selected = null"><X :size="19" /></button></header><div class="customer-order-status-line"><span>สถานะคำสั่งซื้อ</span><strong>{{ statusText[selected.status] || selected.status }}</strong></div><section class="customer-payment-card"><div class="customer-payment-heading"><h3>การชำระเงิน</h3><span :class="`customer-payment-badge payment-${selected.paymentStatus || 'PENDING'}`">{{ paymentStatusText[selected.paymentStatus] || 'รอชำระเงิน' }}</span></div><p v-if="selected.paymentStatus === 'PENDING' || selected.paymentStatus === 'REJECTED'" class="customer-payment-hint">โอนเงินเข้าบัญชีร้าน แล้วแนบสลิปเพื่อให้ทีมงานตรวจสอบ</p><p v-if="paymentError" class="address-error">{{ paymentError }}</p><div v-if="selected.paymentStatus === 'PENDING' || selected.paymentStatus === 'REJECTED'" class="customer-slip-form"><label class="customer-slip-drop"><input type="file" accept="image/*" @change="selectSlip" /><img v-if="slipPreview" :src="slipPreview" alt="ตัวอย่างสลิป" /><span v-else><ImagePlus :size="22" />เลือกสลิปการโอนเงิน</span></label><label>ยอดที่โอน (บาท)<input v-model="transferAmount" type="number" min="1" /></label><label>วันที่โอน<input v-model="transferredAt" type="datetime-local" /></label><button type="button" class="customer-payment-submit" :disabled="!slipPreview || !transferAmount || paymentSending" @click="submitSlip"><Upload :size="16" />{{ paymentSending ? 'กำลังส่งสลิป...' : 'ส่งสลิปเพื่อตรวจสอบ' }}</button></div><div v-else-if="selected.paymentSlipData" class="customer-slip-result"><p>{{ selected.paymentStatus === 'VERIFYING' ? 'ส่งสลิปแล้ว รอทีมงานตรวจสอบการชำระเงิน' : 'หลักฐานการชำระเงิน' }}</p><img :src="selected.paymentSlipData" alt="สลิปการโอนเงิน" /></div></section><section class="customer-items-card"><div class="customer-modal-section-title"><h3>รายการสินค้า</h3><span>{{ selected.items.length }} รายการ</span></div><div v-for="item in selected.items" :key="item.sku" class="customer-detail-item"><span><strong>{{ item.productName }}</strong><small>{{ item.sku }}{{ item.color ? ` · ${item.color}` : '' }}{{ item.size ? ` · ${item.size}` : '' }} × {{ item.quantity }}</small></span><b>{{ money(item.lineTotal) }}</b></div><div class="customer-total-row"><span>ยอดรวม</span><strong>{{ money(selected.total) }}</strong></div></section></section></div>
+  </main>
+</template>

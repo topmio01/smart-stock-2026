@@ -4,12 +4,15 @@ import { sequelize } from '../config/database.js';
 import { authenticate } from '../middlewares/authenticate.js';
 import { requirePermission } from '../middlewares/authorize.js';
 import { HttpError } from '../middlewares/http-error.js';
+import { createCustomerAuthenticate } from '../middlewares/customer-authenticate.js';
+import { requireCookieCsrf } from '../middlewares/require-cookie-csrf.js';
+import type { CustomerAuthService } from '../services/customer-auth.service.js';
 
 const statuses = ['PENDING', 'CONFIRMED', 'PACKING', 'SHIPPED', 'DELIVERED', 'CANCELLED'] as const;
 
-export function createOrdersRouter(): Router {
+export function createOrdersRouter(customerAuthService: CustomerAuthService): Router {
   const router = Router();
-  router.post('/', async (req, res, next) => {
+  router.post('/', createCustomerAuthenticate(customerAuthService), requireCookieCsrf, async (req, res, next) => {
     try {
       const body = req.body as Record<string, unknown>;
       const required = ['customerName', 'customerPhone', 'shippingAddress', 'provinceCode', 'districtCode', 'subdistrictCode', 'postalCode', 'items'];
@@ -27,7 +30,8 @@ export function createOrdersRouter(): Router {
           pricedItems.push({ id: Number(product.id), sku: product.variantSku, name: product.name, quantity, price: Number(product.sellingPrice), variantId: Number(product.variantId), color: product.color, size: product.size });
         }
         const subtotal = pricedItems.reduce((sum, item) => sum + item.price * item.quantity, 0);
-        await sequelize.query('INSERT INTO orders (order_no, customer_name, customer_phone, shipping_address, province_code, district_code, subdistrict_code, postal_code, subtotal, shipping_fee, total, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)', { replacements: [orderNo, body.customerName, body.customerPhone, body.shippingAddress, body.provinceCode, body.districtCode, body.subdistrictCode, body.postalCode, subtotal, shippingFee, subtotal + shippingFee], transaction });
+        const customerPhone = await customerAuthService.getNormalizedPhone(req.customer!.customerId);
+        await sequelize.query('INSERT INTO orders (customer_id, order_no, customer_name, customer_phone, shipping_address, province_code, district_code, subdistrict_code, postal_code, subtotal, shipping_fee, total, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)', { replacements: [req.customer!.customerId, orderNo, body.customerName, customerPhone, body.shippingAddress, body.provinceCode, body.districtCode, body.subdistrictCode, body.postalCode, subtotal, shippingFee, subtotal + shippingFee], transaction });
         const insertedOrders = await sequelize.query<{ id: number }>('SELECT id FROM orders WHERE order_no = ? LIMIT 1', { replacements: [orderNo], transaction, type: QueryTypes.SELECT });
         const orderId = Number(insertedOrders[0]?.id);
         if (!Number.isInteger(orderId) || orderId <= 0) throw new HttpError(500, 'ORDER_CREATE_FAILED', 'ไม่สามารถสร้างเลขที่คำสั่งซื้อได้');
@@ -38,7 +42,7 @@ export function createOrdersRouter(): Router {
     } catch (error) { next(error); }
   });
 
-  router.post('/:orderNo/payment', async (req, res, next) => {
+  router.post('/:orderNo/payment', createCustomerAuthenticate(customerAuthService), requireCookieCsrf, async (req, res, next) => {
     try {
       const orderNo = String(req.params.orderNo ?? '').trim();
       const slipData = typeof req.body.slipData === 'string' ? req.body.slipData : '';
@@ -47,10 +51,11 @@ export function createOrdersRouter(): Router {
       if (!orderNo || !slipData.startsWith('data:image/') || slipData.length > 9_000_000 || !Number.isFinite(amount) || amount <= 0 || Number.isNaN(transferredAt.getTime())) {
         throw new HttpError(422, 'PAYMENT_VALIDATION_ERROR', 'ข้อมูลการชำระเงินหรือสลิปไม่ถูกต้อง');
       }
-      const orders = await sequelize.query<{ id: number }>('SELECT id FROM orders WHERE order_no = ? LIMIT 1', { replacements: [orderNo], type: QueryTypes.SELECT });
+      const orders = await sequelize.query<{ id: number; paymentStatus: 'PENDING' | 'VERIFYING' | 'PAID' | 'REJECTED' }>('SELECT id, payment_status AS paymentStatus FROM orders WHERE order_no = ? AND customer_id = ? LIMIT 1', { replacements: [orderNo, req.customer!.customerId], type: QueryTypes.SELECT });
       if (!orders.length) throw new HttpError(404, 'ORDER_NOT_FOUND', 'ไม่พบคำสั่งซื้อ');
       const orderId = orders[0]?.id;
       if (!orderId) throw new HttpError(404, 'ORDER_NOT_FOUND', 'ไม่พบคำสั่งซื้อ');
+      if (orders[0]?.paymentStatus === 'VERIFYING' || orders[0]?.paymentStatus === 'PAID') throw new HttpError(409, 'PAYMENT_ALREADY_SUBMITTED', 'คำสั่งซื้อนี้ส่งหลักฐานการชำระเงินแล้ว');
       await sequelize.query('UPDATE orders SET payment_status = \'VERIFYING\', payment_amount = ?, payment_transferred_at = ?, payment_slip_data = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?', { replacements: [amount, transferredAt, slipData, orderId] });
       res.json({ data: { orderNo, paymentStatus: 'VERIFYING' } });
     } catch (error) { next(error); }

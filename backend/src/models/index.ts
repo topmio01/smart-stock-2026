@@ -36,6 +36,25 @@ export const User = define('users', {
   lastLoginAt: { type: DataTypes.DATE, allowNull: true }, passwordChangedAt: { type: DataTypes.DATE, allowNull: true },
 }, { indexes: [{ name: 'idx_users_status', fields: ['status'] }], paranoid: true, deletedAt: 'deleted_at' });
 
+export const Customer = define('customers', {
+  id, phoneCiphertext: { type: DataTypes.TEXT, allowNull: false }, phoneBlindIndex: { type: DataTypes.CHAR(64), allowNull: false, unique: true },
+  pinHash: { type: DataTypes.STRING(255), allowNull: false }, displayNameCiphertext: { type: DataTypes.TEXT, allowNull: true },
+  status: { type: DataTypes.ENUM('ACTIVE', 'LOCKED', 'DISABLED'), allowNull: false, defaultValue: 'ACTIVE' }, forcePinChange: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: false },
+  failedLoginCount: { type: DataTypes.INTEGER.UNSIGNED, allowNull: false, defaultValue: 0 }, lockedUntil: { type: DataTypes.DATE, allowNull: true }, lastLoginAt: { type: DataTypes.DATE, allowNull: true },
+  privacyConsentAt: { type: DataTypes.DATE, allowNull: false },
+});
+export const CustomerAddress = define('customer_addresses', {
+  id, customerId: foreignId(), label: { type: DataTypes.STRING(80), allowNull: false }, recipientCiphertext: { type: DataTypes.TEXT, allowNull: false },
+  phoneCiphertext: { type: DataTypes.TEXT, allowNull: false }, addressCiphertext: { type: DataTypes.TEXT, allowNull: false }, provinceCode: code(2), districtCode: code(4), subdistrictCode: code(6), postalCode: code(5),
+  isDefault: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: false },
+});
+export const CustomerSession = define('customer_sessions', {
+  id, customerId: foreignId(), tokenHash: { type: DataTypes.CHAR(64), allowNull: false, unique: true }, expiresAt: { type: DataTypes.DATE, allowNull: false }, revokedAt: { type: DataTypes.DATE, allowNull: true }, userAgent: { type: DataTypes.STRING(512), allowNull: true }, ipHash: { type: DataTypes.CHAR(64), allowNull: true },
+});
+export const CustomerLoginAttempt = define('customer_login_attempts', {
+  id, customerId: foreignId(true), phoneBlindIndex: { type: DataTypes.CHAR(64), allowNull: false }, ipHash: { type: DataTypes.CHAR(64), allowNull: true }, outcome: { type: DataTypes.ENUM('SUCCESS', 'INVALID', 'LOCKED', 'RATE_LIMITED'), allowNull: false }, createdAt: { type: DataTypes.DATE, allowNull: false, defaultValue: DataTypes.NOW },
+}, { timestamps: false, createdAt: 'created_at' });
+
 export const Role = define('roles', { id, code: { type: DataTypes.STRING(40), allowNull: false, unique: true }, name: { type: DataTypes.STRING(100), allowNull: false }, description: { type: DataTypes.STRING(500), allowNull: true }, isSystem: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: false } });
 export const Permission = define('permissions', { id, code: { type: DataTypes.STRING(100), allowNull: false, unique: true }, module: { type: DataTypes.STRING(64), allowNull: false }, action: { type: DataTypes.STRING(32), allowNull: false }, description: { type: DataTypes.STRING(500), allowNull: true } }, { indexes: [{ name: 'uq_permissions_module_action', unique: true, fields: ['module', 'action'] }] });
 export const UserRole = define('user_roles', { userId: { ...foreignId(), primaryKey: true }, roleId: { ...foreignId(), primaryKey: true }, assignedBy: foreignId(true), assignedAt: { type: DataTypes.DATE, allowNull: false, defaultValue: DataTypes.NOW } }, { timestamps: false });
@@ -182,12 +201,18 @@ export function associateModels() {
   User.hasMany(LoginHistory, { as: 'loginHistory', foreignKey: 'userId' });
   User.hasMany(Notification, { as: 'notifications', foreignKey: 'userId' });
   User.hasMany(AuditLog, { as: 'auditEvents', foreignKey: 'actorUserId' });
+  Customer.hasMany(CustomerAddress, { as: 'addresses', foreignKey: 'customerId' });
+  CustomerAddress.belongsTo(Customer, { as: 'customer', foreignKey: 'customerId' });
+  Customer.hasMany(CustomerSession, { as: 'sessions', foreignKey: 'customerId' });
+  CustomerSession.belongsTo(Customer, { as: 'customer', foreignKey: 'customerId' });
+  Customer.hasMany(CustomerLoginAttempt, { as: 'loginAttempts', foreignKey: 'customerId' });
+  CustomerLoginAttempt.belongsTo(Customer, { as: 'customer', foreignKey: 'customerId' });
 }
 
 associateModels();
 
 export const models = {
-  User, Role, Permission, UserRole, RolePermission, UserWarehouse, RefreshToken, LoginHistory,
+  User, Customer, CustomerAddress, CustomerSession, CustomerLoginAttempt, Role, Permission, UserRole, RolePermission, UserWarehouse, RefreshToken, LoginHistory,
   Category, Brand, Supplier, Unit, Warehouse, WarehouseLocation,
   Product, ProductImage, ProductSupplier,
   ProductVariant,

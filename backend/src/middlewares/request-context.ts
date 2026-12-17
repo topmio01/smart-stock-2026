@@ -15,6 +15,10 @@ declare global {
         isSystemAdmin: boolean;
         sessionId: string;
       };
+      customer?: {
+        customerId: string;
+        sessionToken: string;
+      };
     }
   }
 }

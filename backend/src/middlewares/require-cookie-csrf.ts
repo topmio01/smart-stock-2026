@@ -22,15 +22,19 @@ export const requireCookieCsrf: RequestHandler = (req, _res, next) => {
     return next(new HttpError(403, 'ORIGIN_FORBIDDEN', 'Request origin is not allowed'));
   }
 
-  const cookieToken = cookieValue(req.get('cookie'), 'csrfToken');
+  const cookieHeader = req.get('cookie');
+  const cookieTokens = [cookieValue(cookieHeader, 'csrfToken'), cookieValue(cookieHeader, 'customerCsrf')].filter((value): value is string => Boolean(value));
   const headerToken = req.get('x-csrf-token');
-  if (!cookieToken || !headerToken) {
+  if (!cookieTokens.length || !headerToken) {
     return next(new HttpError(403, 'CSRF_TOKEN_REQUIRED', 'A CSRF token is required'));
   }
 
-  const cookieBytes = Buffer.from(cookieToken);
   const headerBytes = Buffer.from(headerToken);
-  if (cookieBytes.length < 32 || cookieBytes.length !== headerBytes.length || !timingSafeEqual(cookieBytes, headerBytes)) {
+  const valid = cookieTokens.some((token) => {
+    const cookieBytes = Buffer.from(token);
+    return cookieBytes.length >= 32 && cookieBytes.length === headerBytes.length && timingSafeEqual(cookieBytes, headerBytes);
+  });
+  if (!valid) {
     return next(new HttpError(403, 'CSRF_TOKEN_INVALID', 'The CSRF token is invalid'));
   }
   return next();

@@ -19,13 +19,20 @@ import StoreCartView from '../views/StoreCartView.vue'
 import StoreCheckoutView from '../views/StoreCheckoutView.vue'
 import StoreOrderConfirmationView from '../views/StoreOrderConfirmationView.vue'
 import OrdersView from '../views/OrdersView.vue'
+import CustomerLoginView from '../views/CustomerLoginView.vue'
+import CustomerRegisterView from '../views/CustomerRegisterView.vue'
+import { useCustomerAuthStore } from '../stores/customerAuth'
+import CustomerAccountView from '../views/CustomerAccountView.vue'
 
 const routes: RouteRecordRaw[] = [
   { path: '/store', name: 'store', component: StorefrontView, meta: { public: true, title: 'store' } },
   { path: '/store/products/:slug', name: 'store-product', component: StoreProductDetailView, meta: { public: true, title: 'store' } },
   { path: '/store/cart', name: 'store-cart', component: StoreCartView, meta: { public: true, title: 'store' } },
-  { path: '/store/checkout', name: 'store-checkout', component: StoreCheckoutView, meta: { public: true, title: 'store' } },
+  { path: '/store/checkout', name: 'store-checkout', component: StoreCheckoutView, meta: { public: true, customerAuth: true, title: 'store' } },
   { path: '/store/order/:orderNo', name: 'store-order-confirmation', component: StoreOrderConfirmationView, meta: { public: true, title: 'store' } },
+  { path: '/customer/login', name: 'customer-login', component: CustomerLoginView, meta: { public: true, title: 'store' } },
+  { path: '/customer/register', name: 'customer-register', component: CustomerRegisterView, meta: { public: true, title: 'store' } },
+  { path: '/customer/account', name: 'customer-account', component: CustomerAccountView, meta: { public: true, customerAuth: true, title: 'store' } },
   { path: '/login', name: 'login', component: LoginView, meta: { public: true, title: 'loginTitle' } },
   { path: '/403', name: 'forbidden', component: AccessDeniedView, meta: { public: true, title: 'forbidden' } },
   {
@@ -60,6 +67,11 @@ export const router = createRouter({ history: createWebHistory(), routes })
 
 router.beforeEach(async (to) => {
   if (to.meta.public) {
+    if (to.meta.customerAuth) {
+      const customer = useCustomerAuthStore()
+      await customer.initialize()
+      if (!customer.isAuthenticated) return { name: 'customer-login', query: { redirect: to.fullPath } }
+    }
     if (to.name === 'login') {
       const auth = useAuthStore()
       await auth.initialize()

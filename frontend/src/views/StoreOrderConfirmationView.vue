@@ -3,6 +3,7 @@ import { computed, onMounted, ref } from 'vue'
 import { ArrowLeft, Check, Clipboard, ImagePlus, MapPin, Package, Truck, Upload } from '@lucide/vue'
 import { useRoute, useRouter } from 'vue-router'
 import { api } from '../services/api'
+import { customerCsrfHeaders } from '../services/session'
 
 interface OrderItem { name: string; sku?: string; quantity: number; price: number; color?: string; size?: string }
 interface OrderSnapshot { orderNo: string; customer: { name: string; phone: string; address: string; postalCode: string }; items: OrderItem[]; subtotal: number; shipping: number; total: number }
@@ -29,7 +30,7 @@ async function submitSlip() {
   if (!order.value || !slipPreview.value || !transferAmount.value) return
   paymentError.value = ''
   try {
-    await api.post(`/orders/${encodeURIComponent(orderNo.value)}/payment`, { amount: Number(transferAmount.value), transferredAt: new Date(transferredAt.value).toISOString(), slipData: slipPreview.value })
+    await api.post(`/orders/${encodeURIComponent(orderNo.value)}/payment`, { amount: Number(transferAmount.value), transferredAt: new Date(transferredAt.value).toISOString(), slipData: slipPreview.value }, { headers: customerCsrfHeaders() })
     sessionStorage.removeItem(`jeffb-payment:${orderNo.value}`)
     sessionStorage.setItem(`jeffb-payment:${orderNo.value}`, JSON.stringify({ amount: transferAmount.value, transferredAt: transferredAt.value, status: 'VERIFYING' }))
     paymentSent.value = true
