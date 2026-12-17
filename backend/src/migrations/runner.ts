@@ -83,6 +83,18 @@ const migrations = [
     name: '20261216000600-customers',
     run: async (queryInterface: import('sequelize').QueryInterface) => (await import('./20261216000600-customers.js')).up(queryInterface),
   },
+  {
+    name: '20261217000100-order-reservations',
+    run: async (queryInterface: import('sequelize').QueryInterface) => (await import('./20261217000100-order-reservations.js')).up(queryInterface),
+  },
+  {
+    name: '20261217000200-order-stock-out',
+    run: async (queryInterface: import('sequelize').QueryInterface) => (await import('./20261217000200-order-stock-out.js')).up(queryInterface),
+  },
+  {
+    name: '20261217000300-product-image-color',
+    run: async (queryInterface: import('sequelize').QueryInterface) => (await import('./20261217000300-product-image-color.js')).up(queryInterface),
+  },
 ];
 
 async function main() {

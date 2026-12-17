@@ -95,6 +95,18 @@ export const productsApi = {
     const response = await api.get<Blob>(`/products/${id}/images/${imageId}/download`, { responseType: 'blob' })
     return URL.createObjectURL(response.data)
   },
+  async reorderImages(id: number, imageIds: string[]) {
+    const response = await api.put<ApiEnvelope<ProductImage[]>>(`/products/${id}/images/order`, { imageIds })
+    return response.data.data
+  },
+  async setPrimaryImage(id: number, imageId: string) {
+    const response = await api.post<ApiEnvelope<ProductImage[]>>(`/products/${id}/images/${imageId}/primary`)
+    return response.data.data
+  },
+  async setImageColor(id: number, imageId: string, color: string | null) {
+    const response = await api.patch<ApiEnvelope<ProductImage>>(`/products/${id}/images/${imageId}`, { color })
+    return response.data.data
+  },
   async removeImage(id: number, imageId: string) {
     await api.delete(`/products/${id}/images/${imageId}`)
   },

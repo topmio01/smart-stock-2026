@@ -25,7 +25,8 @@ import { useCustomerAuthStore } from '../stores/customerAuth'
 import CustomerAccountView from '../views/CustomerAccountView.vue'
 
 const routes: RouteRecordRaw[] = [
-  { path: '/store', name: 'store', component: StorefrontView, meta: { public: true, title: 'store' } },
+  { path: '/', name: 'store', component: StorefrontView, meta: { public: true, title: 'store' } },
+  { path: '/store', name: 'admin-home', redirect: { name: 'dashboard' } },
   { path: '/store/products/:slug', name: 'store-product', component: StoreProductDetailView, meta: { public: true, title: 'store' } },
   { path: '/store/cart', name: 'store-cart', component: StoreCartView, meta: { public: true, title: 'store' } },
   { path: '/store/checkout', name: 'store-checkout', component: StoreCheckoutView, meta: { public: true, customerAuth: true, title: 'store' } },
@@ -37,7 +38,6 @@ const routes: RouteRecordRaw[] = [
   { path: '/403', name: 'forbidden', component: AccessDeniedView, meta: { public: true, title: 'forbidden' } },
   {
     path: '/', component: AppLayout, meta: { title: 'dashboard' }, children: [
-      { path: '', redirect: { name: 'dashboard' } },
       { path: 'dashboard', name: 'dashboard', component: DashboardView, meta: { permission: 'dashboard.read', title: 'dashboard' } },
       { path: 'products', name: 'products', component: ProductsView, meta: { permission: 'products.read', title: 'products' } },
       { path: 'categories', name: 'categories', component: MasterDataView, props: { resource: 'categories' }, meta: { permission: 'categories.read', title: 'categories' } },
@@ -63,7 +63,16 @@ const routes: RouteRecordRaw[] = [
   { path: '/:pathMatch(.*)*', name: 'not-found', component: NotFoundView, meta: { public: true, title: 'pageNotFound' } },
 ]
 
-export const router = createRouter({ history: createWebHistory(), routes })
+export const router = createRouter({
+  history: createWebHistory(),
+  routes,
+  // Lets header links like /#shop scroll to that section, including after a page change.
+  scrollBehavior(to, _from, saved) {
+    if (saved) return saved
+    if (to.hash) return { el: to.hash, top: 90, behavior: 'smooth' }
+    return { top: 0 }
+  },
+})
 
 router.beforeEach(async (to) => {
   if (to.meta.public) {

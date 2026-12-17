@@ -38,6 +38,9 @@ services:
     command: npm run dev
     environment:
       NODE_ENV: development
+      # Windows bind mounts do not emit file events; poll so tsx watch reloads on edits.
+      CHOKIDAR_USEPOLLING: "true"
+      CHOKIDAR_INTERVAL: "1000"
       HOST: 0.0.0.0
       PORT: 3000
       DB_HOST: mysql

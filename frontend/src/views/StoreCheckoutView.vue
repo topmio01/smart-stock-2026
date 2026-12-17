@@ -7,6 +7,7 @@ import { api } from '../services/api'
 import type { ApiEnvelope } from '../types/api'
 import { customerCsrfHeaders } from '../services/session'
 import { useCustomerAuthStore } from '../stores/customerAuth'
+import StoreThumb from '../components/StoreThumb.vue'
 
 interface AddressOption { code: string; nameTh: string; nameEn?: string; provinceCode?: string; districtCode?: string }
 interface PostalOption { postalCode: string }
@@ -123,21 +124,62 @@ async function chooseAddress(saved: CustomerAddress) {
   addressPickerOpen.value = false; addressFormModalOpen.value = false
 }
 
+let addressBeforeNew: typeof form | null = null
 function startNewAddress() {
+  addressBeforeNew = { ...form }
   Object.assign(form, { name: '', phone: '', address: '', provinceCode: '', districtCode: '', subdistrictCode: '', postalCode: '' })
   districts.value = []; subdistricts.value = []; postcodes.value = []
   saveAsDefault.value = false
   addressPickerOpen.value = false
-  addressFormModalOpen.value = savedAddresses.value.length > 0
+  // First address of a new customer: save it as the default unless they untick it.
+  saveAsDefault.value = savedAddresses.value.length === 0
+  addressFormModalOpen.value = true
+}
+
+// Cancel "add new address": put back the address that was selected before.
+async function cancelNewAddress() {
+  addressFormModalOpen.value = false
+  const previous = addressBeforeNew; addressBeforeNew = null
+  if (!previous?.provinceCode) return
+  Object.assign(form, { name: previous.name, phone: previous.phone, address: previous.address, provinceCode: previous.provinceCode })
+  await selectProvince(); form.districtCode = previous.districtCode
+  await selectDistrict(); form.subdistrictCode = previous.subdistrictCode
+  await selectSubdistrict(); form.postalCode = previous.postalCode
+}
+
+const submitting = ref(false)
+// Server lines carry the variant SKU; match cart lines by name + colour + size to reuse the chosen photo.
+function cartLineFor(item: { name: string; color: string | null; size: string | null }) {
+  return cart.items.find((line) => line.name === item.name && (line.color ?? null) === (item.color ?? null) && (line.size ?? null) === (item.size ?? null))
+}
+// Names the first missing field instead of failing silently.
+function missingField(): string | null {
+  if (!cart.items.length) return 'ตะกร้าว่าง กรุณาเลือกสินค้าก่อน'
+  if (!form.name.trim()) return 'กรุณากรอกชื่อผู้รับ'
+  if (!/^0\d{8,9}$/.test(form.phone.replace(/[\s-]/g, ''))) return 'กรุณากรอกเบอร์โทรให้ถูกต้อง (เช่น 0812345678)'
+  if (!form.address.trim()) return 'กรุณากรอกที่อยู่'
+  if (!form.provinceCode) return 'กรุณาเลือกจังหวัด'
+  if (!form.districtCode) return 'กรุณาเลือกอำเภอ/เขต'
+  if (!form.subdistrictCode) return 'กรุณาเลือกตำบล/แขวง'
+  if (!form.postalCode) return 'กรุณาเลือกรหัสไปรษณีย์'
+  return null
 }
 
 async function submitOrder() {
-  if (!form.name || !form.phone || !form.address || !form.provinceCode || !form.districtCode || !form.subdistrictCode || !form.postalCode || !cart.items.length) return
+  if (submitting.value) return
+  const missing = missingField()
+  if (missing) {
+    submitError.value = missing
+    // A saved-address customer cannot see the hidden form; open it so the field can be fixed.
+    if (cart.items.length) addressFormModalOpen.value = true
+    return
+  }
   submitError.value = ''
+  submitting.value = true
   try {
     if (!await customerAuth.refresh()) { await router.replace({ name: 'customer-login', query: { redirect: '/store/checkout' } }); return }
     if (saveAsDefault.value) await api.post('/customer/addresses', { label: 'ที่อยู่เริ่มต้น', recipient: form.name, phone: form.phone, address: form.address, provinceCode: form.provinceCode, districtCode: form.districtCode, subdistrictCode: form.subdistrictCode, postalCode: form.postalCode, isDefault: true }, { headers: customerCsrfHeaders() })
-    const response = await api.post<ApiEnvelope<{ orderNo: string }>>('/orders', {
+    const response = await api.post<ApiEnvelope<{ orderNo: string; subtotal: string; shippingFee: string; total: string; items: Array<{ sku: string; name: string; color: string | null; size: string | null; quantity: number; unitPrice: string }> }>>('/orders', {
       customerName: form.name, customerPhone: form.phone, shippingAddress: form.address,
       provinceCode: form.provinceCode, districtCode: form.districtCode, subdistrictCode: form.subdistrictCode, postalCode: form.postalCode,
       items: cart.items.map((item) => ({ slug: item.slug, variantId: item.variantId, name: item.name, price: item.price, quantity: item.quantity, color: item.color, size: item.size })),
@@ -146,12 +188,23 @@ async function submitOrder() {
     sessionStorage.setItem(`jeffb-order:${orderNo.value}`, JSON.stringify({
       orderNo: orderNo.value,
       customer: { name: form.name, phone: form.phone, address: form.address, postalCode: form.postalCode },
-      items: cart.items.map((item) => ({ name: item.name, sku: item.slug, quantity: item.quantity, price: item.price, color: item.color, size: item.size })),
-      subtotal: cart.subtotal, shipping: cart.shipping, total: cart.total,
+      // Use the server-priced totals so the confirmation always matches the saved order.
+      items: response.data.data.items.map((item) => ({ name: item.name, sku: item.sku, quantity: item.quantity, price: Number(item.unitPrice), color: item.color ?? undefined, size: item.size ?? undefined, imageUrl: cartLineFor(item)?.imageUrl ?? null, tone: cartLineFor(item)?.tone })),
+      subtotal: Number(response.data.data.subtotal), shipping: Number(response.data.data.shippingFee), total: Number(response.data.data.total),
     }))
     cart.clear()
     await router.push({ name: 'store-order-confirmation', params: { orderNo: orderNo.value } })
-  } catch { submitError.value = 'ไม่สามารถบันทึกคำสั่งซื้อได้ กรุณาลองใหม่อีกครั้ง' }
+  } catch (error) {
+    const code = (error as { response?: { data?: { error?: { code?: string } } } }).response?.data?.error?.code
+    const serverMessage = (error as { response?: { data?: { error?: { message?: string } } } }).response?.data?.error?.message
+    submitError.value = code === 'PRODUCT_UNAVAILABLE' ? (serverMessage?.replace(/^Product (.+) is unavailable or out of stock$/, 'สินค้า "$1" มีไม่พอ กรุณาปรับจำนวนในตะกร้า') || 'มีสินค้าบางรายการไม่พอ กรุณาปรับจำนวนในตะกร้า')
+      : code === 'ADDRESS_INVALID' ? 'ที่อยู่จัดส่งไม่ถูกต้อง กรุณาเลือกจังหวัด อำเภอ ตำบล และรหัสไปรษณีย์ใหม่'
+      : code === 'VALIDATION_ERROR' ? 'ข้อมูลไม่ครบหรือไม่ถูกต้อง กรุณาตรวจสอบอีกครั้ง'
+      : code === 'CSRF_INVALID' || code === 'UNAUTHENTICATED' ? 'เซสชันหมดอายุ กรุณาเข้าสู่ระบบใหม่'
+      : 'ไม่สามารถบันทึกคำสั่งซื้อได้ กรุณาลองใหม่อีกครั้ง'
+  } finally {
+    submitting.value = false
+  }
 }
 
 onMounted(async () => { await loadProvinces(); await loadDefaultAddress() })
@@ -160,13 +213,13 @@ onMounted(async () => { await loadProvinces(); await loadDefaultAddress() })
 <template>
   <main class="storefront store-checkout-page">
     <header class="store-header">
-      <RouterLink to="/store" class="store-logo"><span class="store-logo-mark"><ShoppingBag :size="21" /></span><span>JEFFB <span class="store-logo-dot">STORE</span></span></RouterLink>
+      <RouterLink to="/" class="store-logo"><span class="store-logo-mark"><ShoppingBag :size="21" /></span><span>JEFFB <span class="store-logo-dot">STORE</span></span></RouterLink>
       <div class="checkout-steps"><span class="done">1 ถุงสินค้า</span><i></i><span class="active">2 ข้อมูลจัดส่ง</span><i></i><span>3 สำเร็จ</span></div>
     </header>
     <div v-if="submitted" class="checkout-success">
       <CheckCircle2 :size="54" /><p class="store-kicker">order confirmed</p><h1>ขอบคุณสำหรับคำสั่งซื้อ</h1>
       <p>เราได้รับคำสั่งซื้อของคุณแล้ว หมายเลขออเดอร์คือ <strong>{{ orderNo }}</strong></p><small>ทีมงานจะติดต่อเพื่อยืนยันการจัดส่ง EMS ให้เร็วที่สุด</small>
-      <RouterLink to="/store" class="store-primary-button">กลับไปหน้า Store <ArrowLeft :size="16" /></RouterLink>
+      <RouterLink to="/" class="store-primary-button">กลับไปหน้า Store <ArrowLeft :size="16" /></RouterLink>
     </div>
     <div v-else class="checkout-wrap">
       <div class="checkout-form-card">
@@ -175,6 +228,10 @@ onMounted(async () => { await loadProvinces(); await loadDefaultAddress() })
         <p class="checkout-muted">กรอกข้อมูลให้ครบเพื่อให้เราจัดส่งสินค้าได้ถูกต้อง</p>
         <p v-if="addressError" class="address-error">{{ addressError }}</p>
         <p v-if="submitError" class="address-error">{{ submitError }}</p>
+        <section v-if="!savedAddresses.length && !addressFormModalOpen" class="checkout-recipient-card checkout-empty-address">
+          <div class="checkout-empty-heading"><span class="checkout-empty-icon"><MapPin :size="16" /></span><strong>ข้อมูลผู้รับสินค้า</strong></div>
+          <button type="button" class="checkout-add-address-button" @click="startNewAddress"><span aria-hidden="true">＋</span> เพิ่มที่อยู่ใหม่</button>
+        </section>
         <section v-if="savedAddresses.length" class="checkout-recipient-card">
           <div class="checkout-recipient-heading"><span class="checkout-section-icon"><Home :size="15" /></span><div><strong>ที่อยู่จัดส่ง</strong><small>เลือกที่อยู่ที่ต้องการรับสินค้า</small></div></div>
           <button type="button" class="checkout-address-card" @click="addressPickerOpen = true"><span class="checkout-address-label">⌾ {{ savedAddresses.find((item) => item.isDefault)?.label || 'บ้าน' }}</span><span>♙ {{ form.name || savedAddresses[0].recipient }}</span><span>♧ {{ form.phone || savedAddresses[0].phone }}</span><span>⌾ {{ form.address || savedAddresses[0].address }}</span><span class="checkout-address-location"><MapPin :size="13" /> {{ currentLocationLabel() }}</span><i>›</i></button>
@@ -184,9 +241,9 @@ onMounted(async () => { await loadProvinces(); await loadDefaultAddress() })
           <span class="checkout-section-icon"><UserRound :size="16" /></span>
           <div><strong>เพิ่มที่อยู่จัดส่ง</strong><p>กรอกข้อมูลผู้รับสินค้าให้ครบถ้วน ระบบจะใช้ข้อมูลนี้สำหรับจัดส่งคำสั่งซื้อ</p></div>
         </section>
-        <div v-if="savedAddresses.length && addressFormModalOpen" class="checkout-address-form-backdrop" @click="addressFormModalOpen = false"></div>
-        <form id="checkout-address-form" v-show="!savedAddresses.length || addressFormModalOpen" :class="{ 'checkout-address-form-modal': savedAddresses.length && addressFormModalOpen }" @submit.prevent="submitOrder">
-          <div v-if="savedAddresses.length && addressFormModalOpen" class="checkout-form-modal-header"><div><strong>เพิ่มที่อยู่ใหม่</strong><small>กรอกข้อมูลที่อยู่สำหรับคำสั่งซื้อนี้</small></div><button type="button" aria-label="ปิด" @click="addressFormModalOpen = false">×</button></div>
+        <div v-if="addressFormModalOpen" class="checkout-address-form-backdrop" @click="cancelNewAddress"></div>
+        <form id="checkout-address-form" novalidate v-show="addressFormModalOpen" :class="{ 'checkout-address-form-modal': addressFormModalOpen }" @submit.prevent="submitOrder">
+          <div v-if="addressFormModalOpen" class="checkout-form-modal-header"><div><strong>เพิ่มที่อยู่ใหม่</strong><small>กรอกข้อมูลที่อยู่สำหรับคำสั่งซื้อนี้</small></div><button type="button" aria-label="ปิด" @click="cancelNewAddress">×</button></div>
           <section class="checkout-form-section">
             <div class="checkout-section-title"><span>1</span><div><strong>ข้อมูลผู้รับสินค้า</strong><small>ชื่อและเบอร์โทรศัพท์สำหรับติดต่อจัดส่ง</small></div></div>
             <label><span>ชื่อ-นามสกุล <em>*</em></span><div class="checkout-input-with-icon"><UserRound :size="16" /><input v-model="form.name" required autocomplete="name" placeholder="ชื่อผู้รับสินค้า" /></div></label>
@@ -202,12 +259,23 @@ onMounted(async () => { await loadProvinces(); await loadDefaultAddress() })
             <label class="save-default-address wide"><input v-model="saveAsDefault" type="checkbox" /> <span>บันทึกที่อยู่นี้เป็นที่อยู่เริ่มต้นสำหรับครั้งถัดไป</span></label>
           </section>
           <p v-if="addressLoading" class="address-loading">กำลังโหลดข้อมูลที่อยู่…</p>
-          <div v-if="savedAddresses.length && addressFormModalOpen" class="checkout-submit"><button type="submit" class="detail-add-button">ใช้ที่อยู่นี้และสั่งซื้อ <CheckCircle2 :size="16" /></button></div>
+          <div v-if="addressFormModalOpen" class="checkout-submit"><button type="submit" class="detail-add-button" :disabled="submitting">{{ submitting ? 'กำลังสั่งซื้อ…' : 'ใช้ที่อยู่นี้และสั่งซื้อ' }} <CheckCircle2 :size="16" /></button></div>
         </form>
       </div>
       <div v-if="addressPickerOpen" class="checkout-address-overlay" @click.self="addressPickerOpen = false"><section class="checkout-address-modal"><header><h2>⌾ เลือกที่อยู่จัดส่ง</h2><button type="button" @click="addressPickerOpen = false">×</button></header><button v-for="saved in savedAddresses" :key="saved.id" type="button" class="checkout-address-option" :class="{ selected: form.address === saved.address }" @click="chooseAddress(saved)"><span class="checkout-address-label">⌾ {{ saved.label || 'บ้าน' }}</span><span>♙ {{ saved.recipient }}</span><span>♧ {{ saved.phone }}</span><span>⌾ {{ saved.address }}</span><span class="checkout-address-location"><MapPin :size="13" /> {{ savedLocationLabel(saved) }}</span></button><button type="button" class="checkout-add-address" @click="startNewAddress">＋ เพิ่มที่อยู่ใหม่</button></section></div>
-      <aside class="cart-summary checkout-summary"><h2>สรุปคำสั่งซื้อ</h2><div v-for="item in cart.items" :key="item.slug" class="checkout-item"><span>{{ item.name }} × {{ item.quantity }}</span><strong>{{ money(item.price * item.quantity) }}</strong></div><hr /><div><span>ยอดสินค้า</span><strong>{{ money(cart.subtotal) }}</strong></div><div><span class="shipping-label"><Truck :size="14" /> EMS</span><strong>{{ money(cart.shipping) }}</strong></div><div class="cart-total"><span>ยอดรวม</span><strong>{{ money(cart.total) }}</strong></div><small class="cart-secure-note">ค่าส่ง EMS 40 บาทต่อออเดอร์</small><button v-if="!addressFormModalOpen" type="submit" form="checkout-address-form" class="detail-add-button checkout-next-button">ไปขั้นตอนถัดไป <ArrowRight :size="16" /></button></aside>
+      <aside class="cart-summary checkout-summary"><h2>สรุปคำสั่งซื้อ</h2><div v-for="item in cart.items" :key="cart.cartKey(item)" class="checkout-item"><span style="display:flex;align-items:center;gap:10px;min-width:0"><StoreThumb :src="item.imageUrl" :alt="item.name" :tone="item.tone" :size="48" /><span style="min-width:0">{{ item.name }} × {{ item.quantity }}<small v-if="item.color || item.size" style="display:block;color:#6f6a5f">{{ [item.color, item.size].filter(Boolean).join(' / ') }}</small></span></span><strong>{{ money(item.price * item.quantity) }}</strong></div><hr /><div><span>ยอดสินค้า</span><strong>{{ money(cart.subtotal) }}</strong></div><div><span class="shipping-label"><Truck :size="14" /> EMS</span><strong>{{ money(cart.shipping) }}</strong></div><div class="cart-total"><span>ยอดรวม</span><strong>{{ money(cart.total) }}</strong></div><small class="cart-secure-note">ค่าส่ง EMS 40 บาทต่อออเดอร์</small><p v-if="submitError && !addressFormModalOpen" class="address-error" role="alert">{{ submitError }}</p><button v-if="!addressFormModalOpen" type="submit" form="checkout-address-form" class="detail-add-button checkout-next-button" :disabled="submitting || !cart.items.length">{{ submitting ? 'กำลังสั่งซื้อ…' : 'ไปขั้นตอนถัดไป' }} <ArrowRight :size="16" /></button></aside>
     </div>
   </main>
 </template>
 
+<style scoped>
+/* Matches the checkout's yellow theme (see store-checkout.css). */
+.checkout-empty-address { padding: 0; overflow: hidden; border: 1px solid #f1e3b3; border-radius: 14px; background: #fff; }
+.checkout-empty-heading { display: flex; align-items: center; gap: 10px; padding: 14px 18px; border-bottom: 1px solid #f6edcf; }
+.checkout-empty-heading strong { font-size: 14px; color: #332600; }
+.checkout-empty-icon { display: grid; place-items: center; width: 30px; height: 30px; border-radius: 50%; background: #ffe28a; color: #855e00; }
+.checkout-add-address-button { display: flex; align-items: center; justify-content: center; gap: 8px; width: calc(100% - 32px); margin: 16px; min-height: 44px; border: 1.5px dashed #f5c842; border-radius: 12px; background: #fffdf5; color: #855e00; font: inherit; font-size: 14px; font-weight: 700; cursor: pointer; transition: background .15s, border-color .15s; }
+.checkout-add-address-button span { font-size: 16px; line-height: 1; }
+.checkout-add-address-button:hover { background: #fff6d6; border-color: #f5b400; }
+.checkout-add-address-button:focus-visible { outline: 2px solid #f5b400; outline-offset: 2px; }
+</style>

@@ -15,6 +15,10 @@ export function createProductsRouter(): Router {
   router.post(['', '/'], requirePermission('products.create'), validateRequest(productSchema), productsController.create);
   router.post('/:id/images', requirePermission('products.update'), receiveProductImage, productImagesController.upload);
   router.get('/:id/images/:imageId/download', requirePermission('products.read'), productImagesController.download);
+  // Static path first so 'order' is never matched as an :imageId.
+  router.put('/:id/images/order', requirePermission('products.update'), productImagesController.reorder);
+  router.post('/:id/images/:imageId/primary', requirePermission('products.update'), productImagesController.setPrimary);
+  router.patch('/:id/images/:imageId', requirePermission('products.update'), productImagesController.updateColor);
   router.delete('/:id/images/:imageId', requirePermission('products.update'), productImagesController.remove);
   router.get('/:productId/variants', requirePermission('products.read'), productVariantsController.list);
   router.post('/:productId/variants', requirePermission('products.update'), validateRequest(productVariantSchema), productVariantsController.create);

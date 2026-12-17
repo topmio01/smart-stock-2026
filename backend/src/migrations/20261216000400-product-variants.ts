@@ -40,11 +40,16 @@ export async function up(queryInterface: QueryInterface) {
       created_at: { type: DataTypes.DATE, allowNull: false, defaultValue: DataTypes.NOW },
       updated_at: { type: DataTypes.DATE, allowNull: false, defaultValue: DataTypes.NOW },
     }, { engine: 'InnoDB', charset: 'utf8mb4', collate: 'utf8mb4_0900_ai_ci' });
-    await queryInterface.addConstraint('product_variants', { fields: ['product_id'], type: 'foreign key', name: 'fk_product_variants_product', references: { table: 'products', field: 'id' }, onUpdate: 'RESTRICT', onDelete: 'RESTRICT' });
-    await queryInterface.addIndex('product_variants', ['sku'], { name: 'uq_product_variants_sku', unique: true });
-    await queryInterface.sequelize.query("ALTER TABLE product_variants ADD COLUMN `color_key` VARCHAR(80) GENERATED ALWAYS AS (COALESCE(`color`, '')) STORED, ADD COLUMN `size_key` VARCHAR(80) GENERATED ALWAYS AS (COALESCE(`size`, '')) STORED");
-    await queryInterface.addIndex('product_variants', ['product_id', 'color_key', 'size_key'], { name: 'uq_product_variants_option', unique: true });
   }
+
+  // Each follow-up step is checked separately so a run that stopped after
+  // createTable can be retried without skipping the constraints below.
+  await addForeignKeyIfMissing(queryInterface, 'product_variants', 'product_id', 'products', 'fk_product_variants_product');
+  await ensureIndex(queryInterface, 'product_variants', 'uq_product_variants_sku', ['sku'], true);
+  const variantColumns = await queryInterface.describeTable('product_variants');
+  if (!variantColumns.color_key) await queryInterface.sequelize.query("ALTER TABLE product_variants ADD COLUMN `color_key` VARCHAR(80) GENERATED ALWAYS AS (COALESCE(`color`, '')) STORED");
+  if (!variantColumns.size_key) await queryInterface.sequelize.query("ALTER TABLE product_variants ADD COLUMN `size_key` VARCHAR(80) GENERATED ALWAYS AS (COALESCE(`size`, '')) STORED");
+  await ensureIndex(queryInterface, 'product_variants', 'uq_product_variants_option', ['product_id', 'color_key', 'size_key'], true);
 
   for (const table of ['inventory_balances', 'stock_document_items', 'stock_movements', 'order_items']) {
     if (tables.has(table)) {

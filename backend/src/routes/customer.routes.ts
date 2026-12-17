@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { QueryTypes } from 'sequelize';
+import { attachItemImages } from '../services/order-item-images.service.js';
 import { sequelize } from '../config/database.js';
 import { HttpError } from '../middlewares/http-error.js';
 import { decryptCustomerText, encryptCustomerText, getCustomerCryptoConfig } from '../services/customer-crypto.service.js';
@@ -44,7 +45,23 @@ export function createCustomerRouter(customerAuthService: CustomerAuthService): 
       const page = Math.max(1, Number(req.query.page ?? 1));
       const pageSize = Math.min(50, Math.max(1, Number(req.query.pageSize ?? 10)));
       const offset = (page - 1) * pageSize;
-      const rows = await sequelize.query(`SELECT order_no AS orderNo, status, customer_name AS customerName, subtotal, shipping_fee AS shippingFee, total, payment_status AS paymentStatus, tracking_no AS trackingNo, created_at AS createdAt FROM orders WHERE customer_id = ? ORDER BY created_at DESC LIMIT ? OFFSET ?`, { replacements: [req.customer!.customerId, pageSize, offset], type: QueryTypes.SELECT });
+      const orderRows = await sequelize.query<Record<string, unknown> & { id: number }>(`SELECT id, order_no AS orderNo, status, customer_name AS customerName, subtotal, shipping_fee AS shippingFee, total, payment_status AS paymentStatus, tracking_no AS trackingNo, created_at AS createdAt FROM orders WHERE customer_id = ? ORDER BY created_at DESC LIMIT ? OFFSET ?`, { replacements: [req.customer!.customerId, pageSize, offset], type: QueryTypes.SELECT });
+      // Up to 3 preview images per order plus the item count, fetched in one query for the page.
+      const orderIds = orderRows.map((row) => Number(row.id));
+      const lineRows = orderIds.length
+        ? await sequelize.query<{ orderId: number; productId: number | null; color: string | null; productName: string; quantity: string }>('SELECT order_id AS orderId, product_id AS productId, color, product_name AS productName, quantity FROM order_items WHERE order_id IN (:orderIds) ORDER BY order_id, id', { replacements: { orderIds }, type: QueryTypes.SELECT })
+        : [];
+      const linesWithImages = await attachItemImages(lineRows);
+      const previews = new Map<number, { images: Array<{ imageUrl: string | null; productName: string }>; itemCount: number }>();
+      linesWithImages.forEach((line) => {
+        const entry = previews.get(Number(line.orderId)) ?? { images: [], itemCount: 0 };
+        entry.itemCount += Number(line.quantity) || 0;
+        if (entry.images.length < 3) entry.images.push({ imageUrl: line.imageUrl, productName: line.productName });
+        previews.set(Number(line.orderId), entry);
+      });
+      const lineCounts = new Map<number, number>();
+      lineRows.forEach((line) => lineCounts.set(Number(line.orderId), (lineCounts.get(Number(line.orderId)) ?? 0) + 1));
+      const rows = orderRows.map(({ id, ...row }) => ({ ...row, previewItems: previews.get(Number(id))?.images ?? [], itemCount: previews.get(Number(id))?.itemCount ?? 0, lineCount: lineCounts.get(Number(id)) ?? 0 }));
       const count = await sequelize.query<{ total: number }>('SELECT COUNT(*) AS total FROM orders WHERE customer_id = ?', { replacements: [req.customer!.customerId], type: QueryTypes.SELECT });
       const totalItems = Number(count[0]?.total ?? 0);
       res.json({ data: rows, meta: { page, pageSize, totalItems, totalPages: Math.ceil(totalItems / pageSize) } });
@@ -53,9 +70,10 @@ export function createCustomerRouter(customerAuthService: CustomerAuthService): 
 
   router.get('/orders/:orderNo', async (req, res, next) => {
     try {
-      const orders = await sequelize.query<Record<string, unknown>>('SELECT order_no AS orderNo, status, customer_name AS customerName, customer_phone AS customerPhone, shipping_address AS shippingAddress, province_code AS provinceCode, district_code AS districtCode, subdistrict_code AS subdistrictCode, postal_code AS postalCode, subtotal, shipping_fee AS shippingFee, total, payment_status AS paymentStatus, payment_amount AS paymentAmount, payment_transferred_at AS paymentTransferredAt, payment_slip_data AS paymentSlipData, tracking_no AS trackingNo, created_at AS createdAt FROM orders WHERE order_no = ? AND customer_id = ? LIMIT 1', { replacements: [req.params.orderNo, req.customer!.customerId], type: QueryTypes.SELECT });
+      const orders = await sequelize.query<Record<string, unknown>>('SELECT order_no AS orderNo, status, customer_name AS customerName, customer_phone AS customerPhone, shipping_address AS shippingAddress, province_code AS provinceCode, district_code AS districtCode, subdistrict_code AS subdistrictCode, postal_code AS postalCode, subtotal, shipping_fee AS shippingFee, total, payment_status AS paymentStatus, payment_amount AS paymentAmount, payment_transferred_at AS paymentTransferredAt, payment_slip_data AS paymentSlipData, payment_reject_reason AS paymentRejectReason, tracking_no AS trackingNo, created_at AS createdAt FROM orders WHERE order_no = ? AND customer_id = ? LIMIT 1', { replacements: [req.params.orderNo, req.customer!.customerId], type: QueryTypes.SELECT });
       if (!orders[0]) return res.status(404).json({ error: { code: 'ORDER_NOT_FOUND', message: 'ไม่พบคำสั่งซื้อ' }, requestId: req.requestId });
-      const items = await sequelize.query('SELECT sku, product_name AS productName, color, size, quantity, unit_price AS unitPrice, line_total AS lineTotal FROM order_items WHERE order_id = (SELECT id FROM orders WHERE order_no = ? AND customer_id = ? LIMIT 1) ORDER BY id', { replacements: [req.params.orderNo, req.customer!.customerId], type: QueryTypes.SELECT });
+      const rawItems = await sequelize.query<{ productId: number | null; color: string | null }>('SELECT product_id AS productId, sku, product_name AS productName, color, size, quantity, unit_price AS unitPrice, line_total AS lineTotal FROM order_items WHERE order_id = (SELECT id FROM orders WHERE order_no = ? AND customer_id = ? LIMIT 1) ORDER BY id', { replacements: [req.params.orderNo, req.customer!.customerId], type: QueryTypes.SELECT });
+      const items = await attachItemImages(rawItems);
       res.json({ data: { ...orders[0], items } });
     } catch (error) { next(error); }
   });

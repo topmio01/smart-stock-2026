@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { PRODUCT_IMAGE_MAX_INPUT_BYTES, prepareProductImage } from "../utils/productImage";
 import { computed, onMounted, reactive, ref, watch } from "vue";
 import { useRoute } from "vue-router";
 import {
@@ -23,7 +24,7 @@ import {
 } from "../services/inventory";
 import { useAuthStore } from "../stores/auth";
 import { useUiStore } from "../stores/ui";
-import type { MasterRecord, Product, ProductInput } from "../types/api";
+import type { ProductImage, MasterRecord, Product, ProductInput } from "../types/api";
 import { formatCurrency, formatNumber } from "../utils/format";
 import { useI18n } from "../utils/i18n";
 import PageHeader from "../components/PageHeader.vue";
@@ -330,31 +331,147 @@ async function loadProductImages(product: Product) {
   }
 }
 
-async function onImageSelected(event: Event) {
+const MAX_IMAGES = 10;
+const IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp"];
+const uploadProgress = ref<{ done: number; total: number } | null>(null);
+const dropActive = ref(false);
+let dropDepth = 0;
+
+function onImageSelected(event: Event) {
   const input = event.target as HTMLInputElement;
-  const file = input.files?.[0];
+  const files = Array.from(input.files ?? []);
   input.value = "";
-  if (!file || !selected.value) return;
-  if (
-    !["image/jpeg", "image/png", "image/webp"].includes(file.type) ||
-    file.size > 4 * 1024 * 1024
-  ) {
-    imageError.value =
-      ui.locale === "th"
-        ? "เลือกรูป JPEG, PNG หรือ WebP ขนาดไม่เกิน 4 MB"
-        : "Choose a JPEG, PNG, or WebP image up to 4 MB.";
+  void uploadImages(files);
+}
+
+function onImageDragEnter(event: DragEvent) {
+  // Only react to files from the desktop, not to dragging gallery cards.
+  if (!canEdit.value || !event.dataTransfer?.types.includes("Files")) return;
+  dropDepth += 1; dropActive.value = true;
+}
+function onImageDragLeave() { dropDepth = Math.max(0, dropDepth - 1); if (!dropDepth) dropActive.value = false; }
+function onImageFilesDrop(event: DragEvent) {
+  dropDepth = 0; dropActive.value = false;
+  if (!canEdit.value) return;
+  const files = Array.from(event.dataTransfer?.files ?? []);
+  if (files.length) void uploadImages(files);
+}
+
+// Uploads one file at a time so the server's per-product limit and sort order stay
+// correct. Invalid files are skipped and reported; valid ones still upload.
+async function uploadImages(files: File[]) {
+  if (!selected.value || !files.length || imageUploading.value) return;
+  const th = ui.locale === "th";
+  const skipped: string[] = [];
+  // Large photos are shrunk in the browser below, so only type and a generous input size are checked here.
+  const valid = files.filter((file) => {
+    const ok = IMAGE_TYPES.includes(file.type) && file.size <= PRODUCT_IMAGE_MAX_INPUT_BYTES;
+    if (!ok) skipped.push(file.name);
+    return ok;
+  });
+  const room = MAX_IMAGES - (selected.value.images?.length || 0);
+  const queue = valid.slice(0, Math.max(0, room));
+  const overLimit = valid.length - queue.length;
+  const failed: string[] = [];
+  let resized = 0;
+  imageError.value = "";
+  if (!queue.length) {
+    imageError.value = overLimit
+      ? (th ? `อัปโหลดได้สูงสุด ${MAX_IMAGES} รูปต่อสินค้า` : `Up to ${MAX_IMAGES} images per product.`)
+      : (th ? "เลือกรูป JPEG, PNG หรือ WebP ขนาดไม่เกิน 25 MB" : "Choose JPEG, PNG, or WebP images up to 25 MB.");
     return;
   }
   imageUploading.value = true;
-  imageError.value = "";
+  uploadProgress.value = { done: 0, total: queue.length };
   try {
-    await productsApi.uploadImage(selected.value.id, file);
+    for (const file of queue) {
+      try {
+        const prepared = await prepareProductImage(file);
+        if (prepared !== file) resized += 1;
+        await productsApi.uploadImage(selected.value.id, prepared);
+      } catch (cause) { failed.push(`${file.name} (${cause instanceof Error && !("response" in cause) ? cause.message : errorText(cause)})`); }
+      uploadProgress.value = { done: uploadProgress.value.done + 1, total: queue.length };
+    }
     selected.value = await productsApi.get(selected.value.id);
     await loadProductImages(selected.value);
   } catch (cause) {
-    imageError.value = errorText(cause);
+    failed.push(errorText(cause));
   } finally {
     imageUploading.value = false;
+    uploadProgress.value = null;
+  }
+  const notes: string[] = [];
+  if (skipped.length) notes.push(th ? `ข้ามไฟล์ที่ไม่ใช่ JPEG/PNG/WebP หรือเกิน 25 MB: ${skipped.join(", ")}` : `Skipped (type or >25 MB): ${skipped.join(", ")}`);
+  if (overLimit > 0) notes.push(th ? `ข้าม ${overLimit} รูป เพราะเกิน ${MAX_IMAGES} รูปต่อสินค้า` : `Skipped ${overLimit} over the ${MAX_IMAGES}-image limit`);
+  if (failed.length) notes.push(th ? `อัปโหลดไม่สำเร็จ: ${failed.join(", ")}` : `Failed: ${failed.join(", ")}`);
+  imageError.value = notes.join(" · ");
+  if (resized && !failed.length) message.success(th ? `ย่อรูปที่ใหญ่เกินให้อัตโนมัติ ${resized} รูป` : `Resized ${resized} large image(s)`);
+}
+
+// Gallery order follows sortOrder; drag-and-drop or the arrow buttons save a new order.
+const sortedImages = computed(() => [...(selected.value?.images ?? [])].sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0)));
+const imageSaving = ref(false);
+const dragImageId = ref<string | null>(null);
+const dragOverImageId = ref<string | null>(null);
+function applyImageList(list: ProductImage[]) {
+  if (!selected.value) return;
+  const byId = new Map(list.map((image) => [String(image.id), image]));
+  selected.value.images = (selected.value.images ?? []).map((image) => ({ ...image, ...(byId.get(String(image.id)) ?? {}) }));
+}
+async function saveImageOrder(ids: string[]) {
+  if (!selected.value) return;
+  const previous = (selected.value.images ?? []).map((image) => ({ ...image }));
+  // Optimistic update so the gallery moves immediately; rolled back on failure.
+  selected.value.images = ids.map((id, index) => ({ ...previous.find((image) => String(image.id) === id)!, sortOrder: index }));
+  imageSaving.value = true; imageError.value = "";
+  try {
+    applyImageList(await productsApi.reorderImages(selected.value.id, ids));
+  } catch (cause) {
+    selected.value.images = previous;
+    imageError.value = errorText(cause);
+  } finally { imageSaving.value = false; }
+}
+function moveImage(imageId: string, delta: number) {
+  const ids = sortedImages.value.map((image) => String(image.id));
+  const from = ids.indexOf(String(imageId)); const to = from + delta;
+  if (from < 0 || to < 0 || to >= ids.length) return;
+  ids.splice(to, 0, ids.splice(from, 1)[0]!);
+  void saveImageOrder(ids);
+}
+function onImageDragStart(imageId: string, event: DragEvent) {
+  dragImageId.value = String(imageId);
+  event.dataTransfer?.setData("text/plain", String(imageId));
+  if (event.dataTransfer) event.dataTransfer.effectAllowed = "move";
+}
+function onImageDrop(targetId: string) {
+  const sourceId = dragImageId.value;
+  dragImageId.value = null; dragOverImageId.value = null;
+  if (!sourceId || sourceId === String(targetId)) return;
+  const ids = sortedImages.value.map((image) => String(image.id));
+  const from = ids.indexOf(sourceId); const to = ids.indexOf(String(targetId));
+  if (from < 0 || to < 0) return;
+  ids.splice(to, 0, ids.splice(from, 1)[0]!);
+  void saveImageOrder(ids);
+}
+async function makePrimaryImage(imageId: string) {
+  if (!selected.value) return;
+  imageSaving.value = true; imageError.value = "";
+  try {
+    applyImageList(await productsApi.setPrimaryImage(selected.value.id, imageId));
+  } catch (cause) {
+    imageError.value = errorText(cause);
+  } finally { imageSaving.value = false; }
+}
+const imageColors = computed(() => [...new Set((selected.value?.variants ?? []).map((variant) => variant.color).filter((color): color is string => !!color))]);
+async function changeImageColor(imageId: string, color: string | undefined) {
+  if (!selected.value) return;
+  imageError.value = "";
+  try {
+    const updated = await productsApi.setImageColor(selected.value.id, imageId, color ?? null);
+    const image = selected.value.images?.find((item) => item.id === imageId);
+    if (image) image.color = updated.color ?? null;
+  } catch (cause) {
+    imageError.value = errorText(cause);
   }
 }
 
@@ -825,6 +942,15 @@ watch(detailOpen, (isOpen) => {
             }}</strong>
           </div>
         </div>
+        <div
+          class="image-drop-zone"
+          :class="{ 'is-drop-active': dropActive }"
+          @dragenter.prevent="onImageDragEnter"
+          @dragover.prevent
+          @dragleave="onImageDragLeave"
+          @drop.prevent="onImageFilesDrop"
+        >
+        <div v-if="dropActive" class="image-drop-overlay">วางไฟล์รูปที่นี่เพื่ออัปโหลด · รูปใหญ่จะถูกย่อให้อัตโนมัติ (สูงสุด {{ 10 - (selected.images?.length || 0) }} รูป)</div>
         <div class="image-section-heading">
           <h3 class="drawer-section-title">
             {{ t("productImages") }}
@@ -835,6 +961,7 @@ watch(detailOpen, (isOpen) => {
             class="visually-hidden"
             type="file"
             accept="image/jpeg,image/png,image/webp"
+            multiple
             @change="onImageSelected"
           /><a-button
             v-if="canEdit"
@@ -842,7 +969,8 @@ watch(detailOpen, (isOpen) => {
             :loading="imageUploading"
             :disabled="(selected.images?.length || 0) >= 10"
             @click="imageInput?.click()"
-            ><ImagePlus :size="15" /> {{ t("uploadImage") }}</a-button
+            ><ImagePlus :size="15" />
+            {{ uploadProgress ? `${uploadProgress.done}/${uploadProgress.total}` : t("uploadImage") }}</a-button
           >
         </div>
         <StatePanel
@@ -856,18 +984,45 @@ watch(detailOpen, (isOpen) => {
           :message="imageError"
           class="form-alert"
         />
+        <p v-if="canEdit && (selected.images?.length || 0) > 1" class="product-image-hint">ลากรูปเพื่อเรียงลำดับ หรือใช้ปุ่ม ‹ › · รูปหลักใช้เป็นรูปปกในหน้าร้าน</p>
         <div v-if="selected.images?.length" class="product-image-gallery">
           <article
-            v-for="image in selected.images"
+            v-for="(image, index) in sortedImages"
             :key="image.id"
             class="product-image-card"
+            :class="{ 'is-primary': image.isPrimary, 'is-dragging': dragImageId === String(image.id), 'is-drop-target': dragOverImageId === String(image.id) && dragImageId !== String(image.id) }"
+            :draggable="canEdit && !imageSaving"
+            @dragstart="onImageDragStart(String(image.id), $event)"
+            @dragover.prevent="dragOverImageId = String(image.id)"
+            @dragleave="dragOverImageId === String(image.id) && (dragOverImageId = null)"
+            @drop.prevent="onImageDrop(String(image.id))"
+            @dragend="dragImageId = null; dragOverImageId = null"
           >
+            <span v-if="image.isPrimary" class="product-image-badge">รูปหลัก</span>
+            <span class="product-image-index">{{ index + 1 }}</span>
             <img
               v-if="imageUrls[image.id]"
               :src="imageUrls[image.id]"
               :alt="image.originalName"
             />
             <div v-else class="product-image-placeholder">{{ t("image") }}</div>
+            <a-select
+              v-if="imageColors.length"
+              class="product-image-color"
+              size="small"
+              :value="image.color || undefined"
+              placeholder="ทุกสี"
+              allow-clear
+              :disabled="!canEdit"
+              @change="(value: string | undefined) => changeImageColor(image.id, value)"
+            >
+              <a-select-option v-for="color in imageColors" :key="color" :value="color">{{ color }}</a-select-option>
+            </a-select>
+            <div v-if="canEdit" class="product-image-tools">
+              <a-button size="small" :disabled="imageSaving || index === 0" aria-label="เลื่อนไปทางซ้าย" @click="moveImage(String(image.id), -1)">‹</a-button>
+              <a-button size="small" :type="image.isPrimary ? 'primary' : 'default'" :disabled="imageSaving || image.isPrimary" @click="makePrimaryImage(String(image.id))">{{ image.isPrimary ? 'รูปหลัก' : 'ตั้งเป็นรูปหลัก' }}</a-button>
+              <a-button size="small" :disabled="imageSaving || index === sortedImages.length - 1" aria-label="เลื่อนไปทางขวา" @click="moveImage(String(image.id), 1)">›</a-button>
+            </div>
             <div class="product-image-caption">
               <span>{{ image.originalName }}</span
               ><a-popconfirm
@@ -885,6 +1040,9 @@ watch(detailOpen, (isOpen) => {
           state="empty"
           :description="t('noProductImages')"
         />
+        <a-progress v-if="uploadProgress" :percent="Math.round((uploadProgress.done / uploadProgress.total) * 100)" size="small" :show-info="false" style="margin-top: 8px" />
+        <p v-if="canEdit && !(selected.images?.length)" class="product-image-hint">ลากไฟล์รูปมาวางที่นี่ หรือกดปุ่มอัปโหลด เลือกได้หลายรูปพร้อมกัน</p>
+        </div>
         <h3 class="drawer-section-title">{{ t("warehouses") }}</h3>
         <a-table
           :data-source="balances"
@@ -926,3 +1084,19 @@ watch(detailOpen, (isOpen) => {
     </a-drawer>
   </div>
 </template>
+
+<style scoped>
+.product-image-hint { margin: 4px 0 10px; font-size: 12px; color: #6f6a5f; }
+.product-image-card { position: relative; transition: transform .15s, box-shadow .15s, opacity .15s; }
+.product-image-card[draggable="true"] { cursor: grab; }
+.product-image-card.is-dragging { opacity: .45; }
+.product-image-card.is-drop-target { outline: 2px dashed #f5b400; outline-offset: 2px; }
+.product-image-card.is-primary { box-shadow: 0 0 0 2px #f5b400; }
+.product-image-badge { position: absolute; top: 8px; left: 8px; z-index: 1; padding: 2px 8px; border-radius: 999px; background: #f5b400; color: #3a2c00; font-size: 11px; font-weight: 700; }
+.product-image-index { position: absolute; top: 8px; right: 8px; z-index: 1; min-width: 22px; height: 22px; border-radius: 999px; background: rgba(29, 27, 22, .7); color: #fff; font-size: 11px; font-weight: 700; display: grid; place-items: center; }
+.product-image-tools { display: flex; gap: 4px; justify-content: space-between; padding: 6px 8px 0; }
+.product-image-tools :deep(.ant-btn) { padding: 0 8px; }
+.image-drop-zone { position: relative; border-radius: 14px; transition: background .15s; }
+.image-drop-zone.is-drop-active { background: #fffbeb; }
+.image-drop-overlay { position: absolute; inset: 0; z-index: 3; display: grid; place-items: center; padding: 16px; text-align: center; border: 2px dashed #f5b400; border-radius: 14px; background: rgba(255, 251, 235, .92); color: #92400e; font-weight: 700; pointer-events: none; }
+</style>

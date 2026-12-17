@@ -20,6 +20,12 @@ export const errorHandler: ErrorRequestHandler = (error: unknown, req, res, _nex
     return;
   }
 
+  // body-parser rejects oversized bodies (e.g. an uncompressed slip photo) with type 'entity.too.large'.
+  if (error && typeof error === 'object' && (error as { type?: string }).type === 'entity.too.large') {
+    res.status(413).json({ error: { code: 'PAYLOAD_TOO_LARGE', message: 'ไฟล์ที่ส่งมีขนาดใหญ่เกินไป กรุณาลดขนาดรูปแล้วลองใหม่', requestId: req.requestId }, requestId: req.requestId });
+    return;
+  }
+
   // CORS errors intentionally do not expose stack or implementation details.
   const isCorsError = error instanceof Error && error.message === 'Origin is not allowed by CORS';
   const status = isCorsError ? 403 : 500;

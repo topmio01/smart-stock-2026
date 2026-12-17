@@ -76,6 +76,9 @@ export interface CustomerOrderSummary {
   paymentStatus: string
   trackingNo: string | null
   createdAt: string
+  previewItems?: Array<{ imageUrl: string | null; productName: string }>
+  itemCount?: number
+  lineCount?: number
 }
 
 export interface CustomerOrderDetail extends CustomerOrderSummary {
@@ -88,7 +91,7 @@ export interface CustomerOrderDetail extends CustomerOrderSummary {
   paymentAmount: string | null
   paymentTransferredAt: string | null
   paymentSlipData: string | null
-  items: Array<{ sku: string; productName: string; color: string | null; size: string | null; quantity: string; unitPrice: string; lineTotal: string }>
+  items: Array<{ sku: string; productName: string; color: string | null; size: string | null; quantity: string; unitPrice: string; lineTotal: string; imageUrl?: string | null }>
 }
 
 export interface LoginResponse {
@@ -141,6 +144,8 @@ export interface ProductImage {
   mimeType: string
   sizeBytes: number
   isPrimary: boolean
+  sortOrder?: number
+  color?: string | null
   createdAt?: string
   url: string
 }
@@ -290,6 +295,6 @@ export interface NotificationItem {
 }
 
 export type OrderStatus = 'PENDING' | 'CONFIRMED' | 'PACKING' | 'SHIPPED' | 'DELIVERED' | 'CANCELLED'
-export interface OrderItem { variantId?: number | string | null; sku: string; productName: string; color?: string | null; size?: string | null; quantity: string; unitPrice: string; lineTotal: string }
-export interface Order { id: number; orderNo: string; status: OrderStatus; customerName: string; customerPhone: string; shippingAddress?: string; provinceCode?: string; districtCode?: string; subdistrictCode?: string; postalCode?: string; subtotal: string; shippingFee: string; total: string; trackingNo?: string | null; remark?: string | null; paymentStatus?: 'PENDING' | 'VERIFYING' | 'PAID' | 'REJECTED'; paymentAmount?: string | null; paymentTransferredAt?: string | null; paymentSlipData?: string | null; createdAt: string; updatedAt?: string; items?: OrderItem[] }
-export interface StoreProduct { id: number; sku: string; barcode?: string | null; name: string; description?: string | null; options?: ProductOptions | null; sellingPrice: string; categoryName?: string | null; availableStock: string; status: 'ACTIVE'; variants?: ProductVariant[] }
+export interface OrderItem { variantId?: number | string | null; sku: string; productName: string; color?: string | null; size?: string | null; quantity: string; unitPrice: string; lineTotal: string; imageUrl?: string | null }
+export interface Order { id: number; orderNo: string; status: OrderStatus; customerName: string; customerPhone: string; shippingAddress?: string; provinceCode?: string; districtCode?: string; subdistrictCode?: string; postalCode?: string; subtotal: string; shippingFee: string; total: string; trackingNo?: string | null; remark?: string | null; paymentStatus?: 'PENDING' | 'VERIFYING' | 'PAID' | 'REJECTED'; paymentAmount?: string | null; paymentTransferredAt?: string | null; paymentSlipData?: string | null; paymentRejectReason?: string | null; createdAt: string; updatedAt?: string; items?: OrderItem[]; previewItems?: Array<{ imageUrl: string | null; productName: string }>; itemCount?: number; lineCount?: number }
+export interface StoreProduct { id: number; sku: string; barcode?: string | null; name: string; description?: string | null; options?: ProductOptions | null; sellingPrice: string; categoryName?: string | null; availableStock: string; status: 'ACTIVE'; variants?: ProductVariant[]; images?: Array<{ id: number; url: string; color?: string | null }>; imageUrl?: string | null }

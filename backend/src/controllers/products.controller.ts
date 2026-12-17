@@ -9,7 +9,7 @@ const productIncludes = (models: ProductModels) => [
   { model: models.Brand, as: 'brand', attributes: ['id', 'name'], required: false },
   { model: models.Unit, as: 'unit', attributes: ['id', 'code', 'name'] },
   { model: models.Supplier, as: 'suppliers', attributes: ['id', 'companyName'], through: { attributes: [] }, required: false },
-  { model: models.ProductImage, as: 'images', attributes: ['id', 'originalName', 'mimeType', 'sizeBytes', 'isPrimary'], required: false },
+  { model: models.ProductImage, as: 'images', attributes: ['id', 'originalName', 'mimeType', 'sizeBytes', 'isPrimary', 'color', 'sortOrder'], required: false },
   { model: models.ProductVariant, as: 'variants', attributes: ['id', 'sku', 'color', 'size', 'costPrice', 'sellingPrice', 'status'], required: false },
 ];
 
