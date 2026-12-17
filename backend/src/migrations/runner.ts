@@ -95,6 +95,14 @@ const migrations = [
     name: '20261217000300-product-image-color',
     run: async (queryInterface: import('sequelize').QueryInterface) => (await import('./20261217000300-product-image-color.js')).up(queryInterface),
   },
+  {
+    name: '20261217000400-payment-accounts',
+    run: async (queryInterface: import('sequelize').QueryInterface) => (await import('./20261217000400-payment-accounts.js')).up(queryInterface),
+  },
+  {
+    name: '20261217000500-customer-favorites',
+    run: async (queryInterface: import('sequelize').QueryInterface) => (await import('./20261217000500-customer-favorites.js')).up(queryInterface),
+  },
 ];
 
 async function main() {

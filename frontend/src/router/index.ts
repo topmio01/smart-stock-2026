@@ -23,18 +23,25 @@ import CustomerLoginView from '../views/CustomerLoginView.vue'
 import CustomerRegisterView from '../views/CustomerRegisterView.vue'
 import { useCustomerAuthStore } from '../stores/customerAuth'
 import CustomerAccountView from '../views/CustomerAccountView.vue'
+import ShippingLabelView from '../views/ShippingLabelView.vue'
+import PaymentAccountsView from '../views/PaymentAccountsView.vue'
+import StoreFavoritesView from '../views/StoreFavoritesView.vue'
 
 const routes: RouteRecordRaw[] = [
   { path: '/', name: 'store', component: StorefrontView, meta: { public: true, title: 'store' } },
   { path: '/store', name: 'admin-home', redirect: { name: 'dashboard' } },
   { path: '/store/products/:slug', name: 'store-product', component: StoreProductDetailView, meta: { public: true, title: 'store' } },
+  { path: '/favorites', name: 'store-favorites', component: StoreFavoritesView, meta: { public: true, title: 'store' } },
   { path: '/store/cart', name: 'store-cart', component: StoreCartView, meta: { public: true, title: 'store' } },
   { path: '/store/checkout', name: 'store-checkout', component: StoreCheckoutView, meta: { public: true, customerAuth: true, title: 'store' } },
-  { path: '/store/order/:orderNo', name: 'store-order-confirmation', component: StoreOrderConfirmationView, meta: { public: true, title: 'store' } },
+  { path: '/store/order/:orderNo', name: 'store-order-confirmation', component: StoreOrderConfirmationView, meta: { public: true, customerAuth: true, title: 'store' } },
   { path: '/customer/login', name: 'customer-login', component: CustomerLoginView, meta: { public: true, title: 'store' } },
   { path: '/customer/register', name: 'customer-register', component: CustomerRegisterView, meta: { public: true, title: 'store' } },
   { path: '/customer/account', name: 'customer-account', component: CustomerAccountView, meta: { public: true, customerAuth: true, title: 'store' } },
   { path: '/login', name: 'login', component: LoginView, meta: { public: true, title: 'loginTitle' } },
+  // Print views sit outside AppLayout so only the label is printed. Static path before :id.
+  { path: '/orders/label', name: 'order-labels', component: ShippingLabelView, meta: { permission: 'orders.read', title: 'orders' } },
+  { path: '/orders/:id/label', name: 'order-label', component: ShippingLabelView, meta: { permission: 'orders.read', title: 'orders' } },
   { path: '/403', name: 'forbidden', component: AccessDeniedView, meta: { public: true, title: 'forbidden' } },
   {
     path: '/', component: AppLayout, meta: { title: 'dashboard' }, children: [
@@ -52,6 +59,7 @@ const routes: RouteRecordRaw[] = [
       { path: 'movements', name: 'movements', component: DocumentsView, props: { documentType: 'movements' }, meta: { permission: 'inventory.read', title: 'movements' } },
       { path: 'reports', name: 'reports', component: ReportsView, meta: { permission: 'reports.read', title: 'reports' } },
       { path: 'orders', name: 'orders', component: OrdersView, meta: { permission: 'orders.read', title: 'orders' } },
+      { path: 'payment-accounts', name: 'payment-accounts', component: PaymentAccountsView, meta: { permission: 'payment-accounts.read', title: 'paymentAccounts' } },
       { path: 'scanner', name: 'scanner', component: ScannerView, meta: { permission: 'products.read', title: 'scanBarcode' } },
       { path: 'users', name: 'users', component: UsersView, meta: { permission: 'users.read', title: 'users' } },
       { path: 'users/new', name: 'user-create', component: UsersView, meta: { permission: 'users.manage', title: 'addUser' } },

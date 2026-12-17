@@ -286,6 +286,11 @@ export function createOrdersRouter(customerAuthService: CustomerAuthService): Ro
       if (q) { filters.push('(order_no LIKE ? OR customer_name LIKE ? OR customer_phone LIKE ?)'); replacements.push(`%${q}%`, `%${q}%`, `%${q}%`); }
       if (status && statuses.includes(status as OrderStatus)) { filters.push('status = ?'); replacements.push(status); }
       if (['PENDING', 'VERIFYING', 'PAID', 'REJECTED'].includes(paymentStatus)) { filters.push('payment_status = ?'); replacements.push(paymentStatus); }
+      // Work queues used by the admin tabs; they combine order and payment status.
+      const queue = String(req.query.queue ?? '').trim();
+      if (queue === 'verifying') filters.push("payment_status = 'VERIFYING' AND status <> 'CANCELLED'");
+      else if (queue === 'toConfirm') filters.push("status = 'PENDING' AND payment_status = 'PAID'");
+      else if (queue === 'awaitingPayment') filters.push("status = 'PENDING' AND payment_status IN ('PENDING', 'REJECTED')");
       const where = filters.length ? `WHERE ${filters.join(' AND ')}` : '';
       const orderRows = await sequelize.query<Record<string, unknown> & { id: number }>('SELECT id, order_no AS orderNo, status, payment_status AS paymentStatus, customer_name AS customerName, customer_phone AS customerPhone, subtotal, shipping_fee AS shippingFee, total, tracking_no AS trackingNo, created_at AS createdAt FROM orders ' + where + ' ORDER BY created_at DESC LIMIT ? OFFSET ?', { replacements: [...replacements, pageSize, offset], type: QueryTypes.SELECT });
       // Up to 3 preview images per order plus item counts, in one query for the whole page.
@@ -307,9 +312,32 @@ export function createOrdersRouter(customerAuthService: CustomerAuthService): Ro
     } catch (error) { next(error); }
   });
 
+  // Counts for the admin queue tabs, in one query. Declared before '/:id'.
+  router.get('/summary', requirePermission('orders.read'), async (_req, res, next) => {
+    try {
+      const rows = await sequelize.query<Record<string, string | number | null>>(
+        `SELECT COUNT(*) AS allCount,
+          SUM(payment_status = 'VERIFYING' AND status <> 'CANCELLED') AS verifying,
+          SUM(status = 'PENDING' AND payment_status = 'PAID') AS toConfirm,
+          SUM(status = 'PENDING' AND payment_status IN ('PENDING', 'REJECTED')) AS awaitingPayment,
+          SUM(status = 'CONFIRMED') AS confirmed,
+          SUM(status = 'PACKING') AS packing,
+          SUM(status = 'SHIPPED') AS shipped,
+          SUM(status = 'DELIVERED') AS delivered,
+          SUM(status = 'CANCELLED') AS cancelled,
+          COALESCE(SUM(CASE WHEN status <> 'CANCELLED' AND payment_status = 'PAID' AND created_at >= CURRENT_DATE THEN total END), 0) AS paidToday
+         FROM orders`,
+        { type: QueryTypes.SELECT },
+      );
+      const row = rows[0] ?? {};
+      const num = (key: string) => Number(row[key] ?? 0);
+      res.json({ data: { all: num('allCount'), verifying: num('verifying'), toConfirm: num('toConfirm'), awaitingPayment: num('awaitingPayment'), confirmed: num('confirmed'), packing: num('packing'), shipped: num('shipped'), delivered: num('delivered'), cancelled: num('cancelled'), paidToday: Number(row.paidToday ?? 0).toFixed(2) } });
+    } catch (error) { next(error); }
+  });
+
   router.get('/:id', requirePermission('orders.read'), async (req, res, next) => {
     try {
-      const orders = await sequelize.query<Record<string, unknown>>('SELECT id, order_no AS orderNo, status, customer_name AS customerName, customer_phone AS customerPhone, shipping_address AS shippingAddress, province_code AS provinceCode, district_code AS districtCode, subdistrict_code AS subdistrictCode, postal_code AS postalCode, subtotal, shipping_fee AS shippingFee, total, tracking_no AS trackingNo, remark, cancelled_reason AS cancelledReason, payment_status AS paymentStatus, payment_amount AS paymentAmount, payment_transferred_at AS paymentTransferredAt, payment_slip_data AS paymentSlipData, payment_reviewed_at AS paymentReviewedAt, payment_reject_reason AS paymentRejectReason, created_at AS createdAt, updated_at AS updatedAt FROM orders WHERE id = ?', { replacements: [req.params.id], type: QueryTypes.SELECT });
+      const orders = await sequelize.query<Record<string, unknown>>('SELECT id, order_no AS orderNo, status, customer_name AS customerName, customer_phone AS customerPhone, shipping_address AS shippingAddress, province_code AS provinceCode, district_code AS districtCode, subdistrict_code AS subdistrictCode, postal_code AS postalCode, subtotal, shipping_fee AS shippingFee, total, tracking_no AS trackingNo, remark, cancelled_reason AS cancelledReason, payment_status AS paymentStatus, payment_amount AS paymentAmount, payment_transferred_at AS paymentTransferredAt, payment_slip_data AS paymentSlipData, payment_reviewed_at AS paymentReviewedAt, payment_reject_reason AS paymentRejectReason, created_at AS createdAt, updated_at AS updatedAt, (SELECT name_th FROM thai_provinces WHERE code = orders.province_code) AS provinceName, (SELECT name_th FROM thai_districts WHERE code = orders.district_code) AS districtName, (SELECT name_th FROM thai_subdistricts WHERE code = orders.subdistrict_code) AS subdistrictName FROM orders WHERE id = ?', { replacements: [req.params.id], type: QueryTypes.SELECT });
       if (!orders.length) throw new HttpError(404, 'ORDER_NOT_FOUND', 'Order was not found');
       const order = orders[0]!;
       const rawItems = await sequelize.query<{ productId: number | null; color: string | null }>('SELECT product_id AS productId, variant_id AS variantId, sku, product_name AS productName, color, size, quantity, unit_price AS unitPrice, line_total AS lineTotal FROM order_items WHERE order_id = ? ORDER BY id', { replacements: [req.params.id], type: QueryTypes.SELECT });

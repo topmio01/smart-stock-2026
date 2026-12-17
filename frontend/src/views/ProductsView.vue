@@ -807,7 +807,7 @@ watch(detailOpen, (isOpen) => {
             maxlength="2000"
         /></label>
         <label><span>สีสินค้า</span><a-select v-model:value="optionText.colors" mode="tags" :token-separators="[',']" :options="[]" placeholder="พิมพ์สี แล้วกด Enter" /></label>
-        <label><span>ไซซ์สินค้า</span><a-select v-model:value="optionText.sizes" mode="tags" :token-separators="[',']" :options="[]" placeholder="พิมพ์ไซซ์ แล้วกด Enter" /></label>
+        <label><span>Sizeสินค้า</span><a-select v-model:value="optionText.sizes" mode="tags" :token-separators="[',']" :options="[]" placeholder="พิมพ์Size แล้วกด Enter" /></label>
         <label
           ><span>{{ t("category") }} *</span
           ><a-select v-model:value="form.categoryId" required

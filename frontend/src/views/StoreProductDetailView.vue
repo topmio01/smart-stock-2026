@@ -1,14 +1,18 @@
 <script setup lang="ts">
+import { lineTotal, money, moneyRange } from '../utils/money'
 import { computed, onMounted, ref, watch } from 'vue'
-import { ArrowLeft, Check, ChevronRight, Heart, Minus, PackageCheck, Plus, RotateCcw, ShieldCheck, ShoppingBag, Truck } from '@lucide/vue'
+import { ArrowLeft, Check, ChevronRight, Heart, Minus, PackageCheck, Plus, RotateCcw, ShieldCheck, ShoppingBag, ShoppingCart, Truck } from '@lucide/vue'
 import { useRoute, useRouter } from 'vue-router'
 import { api } from '../services/api'
 import type { ApiEnvelope, ProductVariant, StoreProduct } from '../types/api'
+import { flyToCart } from '../utils/flyToCart'
+import ProductOptionSheet from '../components/ProductOptionSheet.vue'
+import { useFavoritesStore } from '../stores/favorites'
 import { MAX_LINE_QUANTITY, SHIPPING_FEE, useStoreCart } from '../stores/storeCart'
 
 const route = useRoute(); const router = useRouter(); const cart = useStoreCart()
 const product = ref<StoreProduct | null>(null); const loading = ref(true); const notFound = ref(false)
-const quantity = ref(1); const liked = ref(false); const added = ref(false)
+const quantity = ref(1);  const added = ref(false)
 const selectedColor = ref<string | null>(null); const selectedSize = ref<string | null>(null)
 const activeTab = ref<'detail' | 'shipping'>('detail')
 const activeImage = ref(0); const failedImages = ref<Set<string>>(new Set())
@@ -27,8 +31,12 @@ const currentImage = computed(() => images.value[Math.min(activeImage.value, ima
 function markFailed(url: string) { failedImages.value = new Set([...failedImages.value, url]); activeImage.value = 0 }
 function stepImage(delta: number) { if (images.value.length > 1) activeImage.value = (activeImage.value + delta + images.value.length) % images.value.length }
 
+// Heart on the product page uses the shared wishlist.
+const favorites = useFavoritesStore()
+const liked = computed(() => !!product.value && favorites.has(product.value.id))
+onMounted(() => { void favorites.sync() })
 const tone = computed(() => ['tone-sun', 'tone-sky', 'tone-coral', 'tone-mint'][Number(product.value?.id || 0) % 4])
-const money = (value: string | number) => `฿${Number(value).toLocaleString('th-TH', { maximumFractionDigits: 2 })}`
+
 const variants = computed<ProductVariant[]>(() => product.value?.variants ?? [])
 const stockOf = (variant: ProductVariant) => Math.max(0, Math.floor(Number(variant.availableStock ?? 0)))
 
@@ -50,9 +58,8 @@ const maxQuantity = computed(() => Math.max(1, Math.min(stock.value, MAX_LINE_QU
 const price = computed(() => selectedVariant.value?.sellingPrice ?? product.value?.sellingPrice ?? '0')
 const priceRange = computed(() => {
   const prices = variants.value.map((v) => Number(v.sellingPrice ?? product.value?.sellingPrice ?? 0))
-  if (prices.length < 2) return null
-  const min = Math.min(...prices); const max = Math.max(...prices)
-  return min === max ? null : `${money(min)} – ${money(max)}`
+  if (prices.length < 2 || new Set(prices.map((p) => Math.round(p * 100))).size < 2) return null
+  return moneyRange(prices)
 })
 const stockState = computed(() => stock.value <= 0 ? { label: 'สินค้าหมด', cls: 'is-out' } : stock.value <= 5 ? { label: `เหลือเพียง ${stock.value} ชิ้น`, cls: 'is-low' } : { label: 'มีสินค้าพร้อมส่ง', cls: 'is-in' })
 const needsSelection = computed(() => hasOptions.value && !selectedVariant.value)
@@ -60,16 +67,42 @@ const canBuy = computed(() => !!selectedVariant.value && stock.value > 0)
 const buttonLabel = computed(() => needsSelection.value ? 'กรุณาเลือกตัวเลือก' : stock.value <= 0 ? 'สินค้าหมด' : added.value ? 'เพิ่มลงตะกร้าแล้ว' : 'เพิ่มลงตะกร้า')
 
 watch(maxQuantity, (max) => { if (quantity.value > max) quantity.value = max })
-watch([selectedColor, selectedSize], () => { quantity.value = 1; added.value = false })
+watch([selectedColor, selectedSize], () => { quantity.value = 1; added.value = false; tried.value = false })
 watch(selectedColor, () => { activeImage.value = 0 })
 
 function pickColor(color: string) { selectedColor.value = selectedColor.value === color ? null : color; if (selectedSize.value && !optionAvailable(selectedColor.value, selectedSize.value)) selectedSize.value = null }
 function pickSize(size: string) { if (!optionAvailable(selectedColor.value, size)) return; selectedSize.value = selectedSize.value === size ? null : size }
 
+const tried = ref(false)
+const flyKey = ref(0)
+function clampQuantity() { quantity.value = Math.min(maxQuantity.value, Math.max(1, Math.floor(Number(quantity.value) || 1))) }
+// Like Shopee: pressing a buy button before choosing options highlights the options
+// instead of doing nothing. Buy now adds the item and goes straight to the cart.
+function onAdd(buyNow: boolean) {
+  if (needsSelection.value) {
+    tried.value = true
+    document.querySelector('.pd-option')?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+    return
+  }
+  clampQuantity()
+  addToCart(buyNow)
+  if (!buyNow) flyKey.value += 1
+}
+// Mobile bottom sheet: the shared Shopee-style picker used on the home page too.
+const sheetOpen = ref(false)
+const sheetMode = ref<'cart' | 'buy'>('cart')
+function openSheet(mode: 'cart' | 'buy') { sheetMode.value = mode; sheetOpen.value = true }
+// Keep the page in step with what was chosen in the sheet.
+function onSheetAdded(value: { color: string | null; size: string | null }) {
+  selectedColor.value = value.color; selectedSize.value = value.size
+  if (sheetMode.value === 'cart') { added.value = true; window.setTimeout(() => { added.value = false }, 1800) }
+}
 function addToCart(goToCart = false) {
   if (!product.value || !selectedVariant.value || !canBuy.value) return
   cart.add({ slug: product.value.sku, variantId: selectedVariant.value.variantId ?? selectedVariant.value.id, name: product.value.name, price: Number(price.value), priceLabel: money(price.value), tone: tone.value, color: selectedVariant.value.color ?? undefined, size: selectedVariant.value.size ?? undefined, imageUrl: images.value[0]?.url ?? null }, quantity.value)
   if (goToCart) { void router.push('/store/cart'); return }
+  // Fly from the main photo (or the colour tile) to the header bag.
+  flyToCart(document.querySelector('.pd-photo') ?? document.querySelector('.pd-visual'), images.value[0]?.url ?? null)
   added.value = true
   window.setTimeout(() => { added.value = false }, 1800)
 }
@@ -141,30 +174,42 @@ onMounted(async () => {
             <span class="pd-stock" :class="stockState.cls"><span class="pd-dot"></span>{{ selectedVariant || !hasOptions ? stockState.label : 'เลือกตัวเลือกเพื่อดูสต็อก' }}</span>
           </div>
 
-          <div v-if="colors.length" class="pd-option">
+          <div v-if="colors.length" class="pd-option" :class="{ 'pd-option-warn': tried && colors.length && !selectedColor }">
             <div class="pd-option-head"><strong>สี</strong><span>{{ selectedColor || 'ยังไม่ได้เลือก' }}</span></div>
             <div class="pd-chips">
               <button v-for="color in colors" :key="color" type="button" class="pd-chip" :class="{ active: selectedColor === color, muted: !optionAvailable(color, selectedSize) }" :aria-pressed="selectedColor === color" @click="pickColor(color)">{{ color }}</button>
             </div>
           </div>
 
-          <div v-if="sizes.length" class="pd-option">
-            <div class="pd-option-head"><strong>ไซซ์</strong><span>{{ selectedSize || 'ยังไม่ได้เลือก' }}</span></div>
+          <div v-if="sizes.length" class="pd-option" :class="{ 'pd-option-warn': tried && sizes.length && !selectedSize }">
+            <div class="pd-option-head"><strong>Size</strong><span>{{ selectedSize || 'ยังไม่ได้เลือก' }}</span></div>
             <div class="pd-chips">
               <button v-for="size in sizes" :key="size" type="button" class="pd-chip pd-chip-size" :class="{ active: selectedSize === size }" :disabled="!optionAvailable(selectedColor, size)" :aria-pressed="selectedSize === size" @click="pickSize(size)">{{ size }}</button>
             </div>
           </div>
 
-          <div class="pd-buy">
+          <div class="pd-qty-row">
+            <span class="pd-qty-label">จำนวน</span>
             <div class="pd-qty" :class="{ disabled: !canBuy }">
               <button type="button" aria-label="ลดจำนวน" :disabled="!canBuy || quantity <= 1" @click="quantity--"><Minus :size="15" /></button>
-              <span aria-live="polite">{{ quantity }}</span>
+              <input v-model.number="quantity" type="number" inputmode="numeric" min="1" :max="maxQuantity" aria-label="จำนวน" :disabled="!canBuy" @blur="clampQuantity" />
               <button type="button" aria-label="เพิ่มจำนวน" :disabled="!canBuy || quantity >= maxQuantity" @click="quantity++"><Plus :size="15" /></button>
             </div>
-            <button type="button" class="pd-add" :class="{ done: added }" :disabled="!canBuy" @click="addToCart()"><Check v-if="added" :size="17" /><ShoppingBag v-else :size="17" /> {{ buttonLabel }}</button>
-            <button type="button" class="pd-like" :class="{ liked }" :aria-pressed="liked" aria-label="บันทึกเป็นรายการโปรด" @click="liked = !liked"><Heart :size="18" /></button>
+            <span class="pd-qty-stock">{{ selectedVariant || !hasOptions ? (stock > 0 ? `มีสินค้าทั้งหมด ${stock} ชิ้น` : 'สินค้าหมด') : '' }}</span>
           </div>
-          <button v-if="canBuy" type="button" class="pd-buy-now" @click="addToCart(true)">ซื้อเลย · {{ money(Number(price) * quantity) }}</button>
+          <p v-if="needsSelection && tried" class="pd-pick-warn" role="alert">กรุณาเลือกตัวเลือกสินค้าก่อน</p>
+
+          <!-- Shopee-style pair: outlined "add to cart" + solid "buy now" -->
+          <div class="pd-cta">
+            <button type="button" class="pd-cta-cart" :class="{ done: added }" :disabled="!needsSelection && !canBuy" @click="onAdd(false)">
+              <Check v-if="added" :size="18" /><ShoppingCart v-else :size="18" />
+              <span>{{ added ? 'เพิ่มลงตะกร้าแล้ว' : 'เพิ่มไปยังรถเข็น' }}</span>
+            </button>
+            <button type="button" class="pd-cta-buy" :disabled="!needsSelection && !canBuy" @click="onAdd(true)">
+              {{ !needsSelection && stock <= 0 ? 'สินค้าหมด' : 'ซื้อสินค้า' }}
+            </button>
+            <button type="button" class="pd-like" :class="{ liked }" :aria-pressed="liked" aria-label="บันทึกเป็นรายการโปรด" @click="product && favorites.toggle(product.id)"><Heart :size="18" /></button>
+          </div>
           <p v-if="canBuy && quantity >= maxQuantity" class="pd-hint">สั่งได้สูงสุด {{ maxQuantity }} ชิ้นต่อรายการ</p>
 
           <div class="pd-perks">
@@ -186,7 +231,7 @@ onMounted(async () => {
             <div><dt>หมวดหมู่</dt><dd>{{ product.categoryName || '-' }}</dd></div>
             <div><dt>รหัสสินค้า</dt><dd>{{ product.sku }}</dd></div>
             <div v-if="colors.length"><dt>สีที่มี</dt><dd>{{ colors.join(', ') }}</dd></div>
-            <div v-if="sizes.length"><dt>ไซซ์ที่มี</dt><dd>{{ sizes.join(', ') }}</dd></div>
+            <div v-if="sizes.length"><dt>Sizeที่มี</dt><dd>{{ sizes.join(', ') }}</dd></div>
           </dl>
         </div>
         <div v-else class="pd-tab-body" role="tabpanel">
@@ -201,9 +246,11 @@ onMounted(async () => {
     </div>
 
     <div v-if="product && !loading" class="pd-sticky">
-      <div><small>{{ selectedVariant ? [selectedVariant.color, selectedVariant.size].filter(Boolean).join(' / ') || product.name : 'เลือกตัวเลือก' }}</small><strong>{{ money(Number(price) * (canBuy ? quantity : 1)) }}</strong></div>
-      <button type="button" class="pd-add" :class="{ done: added }" :disabled="!canBuy" @click="addToCart()"><ShoppingBag :size="16" /> {{ buttonLabel }}</button>
+      <button type="button" class="pd-sticky-cart" :disabled="!hasOptions && !canBuy" @click="openSheet('cart')"><Check v-if="added" :size="18" /><ShoppingCart v-else :size="18" /><small>{{ added ? 'เพิ่มแล้ว' : 'เพิ่มไปยังรถเข็น' }}</small></button>
+      <button type="button" class="pd-sticky-buy" :disabled="!hasOptions && !canBuy" @click="openSheet('buy')"><span>{{ !needsSelection && stock <= 0 ? 'สินค้าหมด' : 'ซื้อสินค้า' }}</span><small v-if="canBuy">{{ money(lineTotal(price, quantity)) }}</small></button>
     </div>
+  
+    <ProductOptionSheet :product="product" :open="sheetOpen" :tone="tone" :mode="sheetMode" :initial-color="selectedColor" :initial-size="selectedSize" @added="onSheetAdded" @close="sheetOpen = false" />
   </main>
 </template>
 
@@ -304,4 +351,42 @@ onMounted(async () => {
 }
 @media (max-width: 520px) { .pd-wrap { padding: 14px 16px 32px; } .pd-buy .pd-add { display: none; } .pd-buy { justify-content: space-between; } .pd-steps { grid-template-columns: 1fr; } }
 @media (prefers-reduced-motion: reduce) { .pd-skel { animation: none; } .pd-add, .pd-chip { transition: none; } }
+
+/* Shopee-style quantity row and CTA pair */
+.pd-qty-row { display: flex; align-items: center; gap: 16px; margin-top: 26px; flex-wrap: wrap; }
+.pd-qty-label { min-width: 52px; font-size: 14px; color: var(--pd-muted); }
+.pd-qty-row .pd-qty { border-radius: 4px; border-width: 1px; }
+.pd-qty-row .pd-qty button { width: 34px; height: 34px; }
+.pd-qty-row .pd-qty input { width: 52px; height: 34px; border: 0; border-left: 1px solid var(--pd-line); border-right: 1px solid var(--pd-line); text-align: center; font: inherit; font-weight: 700; color: var(--pd-ink); background: #fff; -moz-appearance: textfield; }
+.pd-qty-row .pd-qty input::-webkit-outer-spin-button, .pd-qty-row .pd-qty input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+.pd-qty-row .pd-qty input:focus { outline: none; background: #fffbeb; }
+.pd-qty-stock { font-size: 13px; color: var(--pd-muted); }
+.pd-pick-warn { margin: 10px 0 0; font-size: 13px; color: #d0011b; }
+.pd-option-warn { margin-left: -10px; margin-right: -10px; padding: 10px; border-radius: 8px; background: #fff5f5; outline: 1px solid #ffd2d2; transition: background .2s; }
+.pd-cta { display: flex; gap: 12px; margin-top: 22px; }
+.pd-cta-cart, .pd-cta-buy { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 48px; padding: 0 22px; border-radius: 4px; font: inherit; font-size: 15px; cursor: pointer; transition: background .15s, border-color .15s, transform .1s, box-shadow .15s; }
+.pd-cta-cart { flex: 1 1 0; border: 1px solid var(--pd-accent); background: #fff8dc; color: #7a5600; font-weight: 600; }
+.pd-cta-cart:hover:not(:disabled) { background: #fff1bf; }
+.pd-cta-cart.done { border-color: #16a34a; background: #effaf2; color: #15803d; }
+.pd-cta-buy { flex: 1 1 0; border: 0; background: var(--pd-ink); color: #fff6cc; font-weight: 700; box-shadow: 0 1px 1px rgba(0, 0, 0, .09); }
+.pd-cta-buy:hover:not(:disabled) { background: #4a3800; }
+.pd-cta-cart:active:not(:disabled), .pd-cta-buy:active:not(:disabled) { transform: scale(.98); }
+.pd-cta-cart:focus-visible, .pd-cta-buy:focus-visible { outline: none; box-shadow: 0 0 0 3px rgba(245, 180, 0, .45); }
+.pd-cta-cart:disabled, .pd-cta-buy:disabled { cursor: not-allowed; background: #f1eee6; border-color: #e6e0cf; color: #a39673; box-shadow: none; }
+.pd-cta .pd-like { width: 48px; height: 48px; border-radius: 4px; }
+
+/* Mobile bottom bar like the Shopee app: cart icon | add to cart | buy now */
+@media (max-width: 900px) {
+  .pd-sticky { padding: 0 !important; gap: 0 !important; align-items: stretch !important; height: calc(56px + env(safe-area-inset-bottom)); padding-bottom: env(safe-area-inset-bottom) !important; }
+  .pd-sticky-icon { position: relative; display: grid; place-items: center; width: 64px; color: var(--pd-ink); border-right: 1px solid var(--pd-line); text-decoration: none; }
+  .pd-sticky-icon span { position: absolute; top: 7px; right: 12px; min-width: 17px; height: 17px; padding: 0 4px; border-radius: 999px; background: var(--pd-ink); color: var(--pd-accent); font-size: 10px; font-weight: 800; display: grid; place-items: center; }
+  .pd-sticky-cart, .pd-sticky-buy { flex: 1; display: grid; place-items: center; align-content: center; gap: 1px; border: 0; font: inherit; cursor: pointer; }
+  .pd-sticky-cart { background: #fff8dc; color: #7a5600; } .pd-sticky-cart small { font-size: 11px; font-weight: 600; }
+  .pd-sticky-buy { background: var(--pd-ink); color: #fff6cc; } .pd-sticky-buy span { font-size: 15px; font-weight: 700; } .pd-sticky-buy small { font-size: 11px; opacity: .85; }
+  .pd-sticky-cart:disabled, .pd-sticky-buy:disabled { background: #f1eee6; color: #a39673; cursor: not-allowed; }
+  .pd-cta { display: none; }
+}
+@media (max-width: 520px) { .pd-qty-row { gap: 10px; } }
+@media (prefers-reduced-motion: reduce) { .pd-cta-cart, .pd-cta-buy { transition: none; } }
+
 </style>

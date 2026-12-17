@@ -7,6 +7,12 @@ import type { ApiEnvelope } from '../types/api'
 export interface CustomerIdentity { id: string; phoneMasked: string; displayName: string | null; forcePinChange: boolean }
 interface CustomerAuthResponse { customer: CustomerIdentity; expiresAt: string; sessionToken?: string }
 
+// Order snapshots in this tab must not outlive the session (shared computers).
+function clearOrderCache() {
+  if (typeof sessionStorage === 'undefined') return
+  for (const key of Object.keys(sessionStorage)) if (key.startsWith('jeffb-order:') || key.startsWith('jeffb-payment:')) sessionStorage.removeItem(key)
+}
+
 export const useCustomerAuthStore = defineStore('customerAuth', () => {
   const customer = ref<CustomerIdentity | null>(null)
   const initialized = ref(false)
@@ -39,6 +45,6 @@ export const useCustomerAuthStore = defineStore('customerAuth', () => {
     finally { loading.value = false }
   }
 
-  async function logout() { try { await api.post('/customer/auth/logout', {}, { headers: customerCsrfHeaders() }) } finally { setCustomerSessionToken(null); customer.value = null; initialized.value = true } }
+  async function logout() { try { await api.post('/customer/auth/logout', {}, { headers: customerCsrfHeaders() }) } finally { setCustomerSessionToken(null); customer.value = null; initialized.value = true; clearOrderCache() } }
   return { customer, initialized, loading, isAuthenticated, initialize, refresh, login, register, logout }
 })

@@ -14,6 +14,7 @@ import { createStoreProductsRouter } from './store-products.routes.js';
 import { createCustomerAuthRouter } from './customer-auth.routes.js';
 import { CustomerAuthService } from '../services/customer-auth.service.js';
 import { createCustomerRouter } from './customer.routes.js';
+import { createPaymentAccountsRouter, createPublicPaymentAccountsRouter } from './payment-accounts.routes.js';
 
 type RateLimiters = ReturnType<typeof createRateLimiters>;
 
@@ -44,6 +45,8 @@ export function createApiRouter(authService: AuthService, limiters: RateLimiters
   router.use('/reports', createReportsRouter());
   router.use('/notifications', createNotificationsRouter());
   router.use('/users', createUsersRouter());
+  router.use('/store/payment-accounts', createPublicPaymentAccountsRouter());
+  router.use('/payment-accounts', createPaymentAccountsRouter());
   return router;
 }
 

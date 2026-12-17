@@ -2,7 +2,7 @@
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter, RouterLink, RouterView } from 'vue-router'
 import type { Component } from 'vue'
-import {
+import { Landmark,
   Bell, Boxes, ChartColumn, ChevronLeft, ChevronRight, ClipboardList, Command,
   FileInput, FileOutput, History, LayoutDashboard, LogOut, Menu, Moon, Package,
   KeyRound, ScanLine, Settings2, Sun, Truck, UserPlus, Users, Warehouse as WarehouseIcon, X,
@@ -43,7 +43,7 @@ const groups = computed<NavGroup[]>(() => [
     { name: 'movements', label: 'movements', permission: 'inventory.read', icon: History },
     { name: 'scanner', label: 'scanBarcode', permission: 'products.read', icon: ScanLine },
   ] },
-  { label: 'reports', links: [{ name: 'reports', label: 'reports', permission: 'reports.read', icon: ChartColumn }, { name: 'orders', label: 'orders', permission: 'orders.read', icon: ClipboardList }] },
+  { label: 'reports', links: [{ name: 'reports', label: 'reports', permission: 'reports.read', icon: ChartColumn }, { name: 'orders', label: 'orders', permission: 'orders.read', icon: ClipboardList }, { name: 'payment-accounts', label: 'paymentAccounts', permission: 'payment-accounts.read', icon: Landmark }] },
   { label: 'administration', links: [
     { name: 'users', label: 'users', permission: 'users.read', icon: Users },
     { name: 'user-create', label: 'addUser', permission: 'users.manage', icon: UserPlus },

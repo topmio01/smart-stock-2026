@@ -1,12 +1,15 @@
 <script setup lang="ts">
+import { money } from '../utils/money'
 import { onMounted, ref } from 'vue'
 import StoreThumb from '../components/StoreThumb.vue'
+import StoreHeader from '../components/StoreHeader.vue'
+import BackButton from '../components/BackButton.vue'
 import { ArrowRight, Minus, Plus, ShieldCheck, ShoppingBag, Sparkles, Trash2, Truck } from '@lucide/vue'
 import { api } from '../services/api'
 import type { ApiEnvelope, StoreProduct } from '../types/api'
 import { SHIPPING_FEE, useStoreCart } from '../stores/storeCart'
 const cart = useStoreCart()
-const money = (value: number | string) => `฿${Number(value).toLocaleString('th-TH')}`
+
 
 // Empty bag: suggest a few in-stock products so the customer has somewhere to go next.
 const suggestions = ref<StoreProduct[]>([])
@@ -22,7 +25,8 @@ onMounted(async () => {
 })
 </script>
 <template>
-  <main class="storefront store-cart-page"><header class="store-header"><RouterLink to="/" class="store-logo"><span class="store-logo-mark"><ShoppingBag :size="21" /></span><span>JEFFB <span class="store-logo-dot">STORE</span></span></RouterLink><RouterLink to="/" class="store-back-link">เลือกซื้อสินค้าต่อ <ArrowRight :size="15" /></RouterLink></header>
+  <main class="storefront store-cart-page"><StoreHeader :show-search="false" />
+  <div class="page-backbar"><BackButton fallback="/" /><RouterLink to="/#shop" class="page-backbar-link">เลือกซื้อสินค้าต่อ <ArrowRight :size="15" /></RouterLink></div>
   <div class="store-cart-wrap"><p class="store-kicker">your shopping bag</p><h1>ถุงสินค้าของคุณ</h1><div v-if="!cart.items.length" class="empty-bag">
     <section class="empty-bag-hero">
       <div class="empty-bag-art" aria-hidden="true"><span class="empty-bag-ring"></span><span class="empty-bag-icon"><ShoppingBag :size="44" /></span><span class="empty-bag-spark"><Sparkles :size="18" /></span></div>
@@ -86,4 +90,7 @@ onMounted(async () => {
 @media (max-width: 900px) { .empty-bag-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 520px) { .empty-bag-hero { padding: 36px 18px 30px; border-radius: 22px; } .empty-bag-actions { flex-direction: column; width: 100%; } .empty-bag-actions > * { justify-content: center; } }
 @media (prefers-reduced-motion: reduce) { .empty-bag-ring, .empty-bag-skel { animation: none; } .empty-bag-card, .empty-bag-card:hover { transition: none; transform: none; } }
+.page-backbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; max-width: 1180px; margin: 0 auto; padding: 16px 24px 0; }
+.page-backbar-link { display: inline-flex; align-items: center; gap: 6px; color: #332600; font-weight: 700; text-decoration: none; } .page-backbar-link:hover { color: #8a7642; }
+@media (max-width: 520px) { .page-backbar { padding: 12px 16px 0; } }
 </style>

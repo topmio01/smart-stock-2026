@@ -617,7 +617,7 @@ onMounted(() => {
               v-if="(products.find((product) => product.id === line.productId)?.variants?.length ?? 0) > 1"
               v-model:value="line.variantId"
               class="line-product"
-              placeholder="เลือกสี / ไซซ์"
+              placeholder="เลือกสี / Size"
               ><a-select-option
                 v-for="variant in products.find((product) => product.id === line.productId)?.variants ?? []"
                 :key="variant.id"

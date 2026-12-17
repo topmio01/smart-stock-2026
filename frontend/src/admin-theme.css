@@ -1,0 +1,99 @@
+/* Admin theme: the Orders page design applied to every back-office page.
+   Loaded after the other admin styles in main.ts. Uses the yellow-theme variables,
+   so dark mode keeps working. Storefront pages are unaffected (they use .storefront). */
+:root {
+  --adm-ink: var(--ink, #332600);
+  --adm-accent: #f5b400;
+  --adm-soft: #fff8dc;
+  --adm-line: #efe6cc;
+  --adm-muted: var(--muted, #8a7642);
+  --adm-radius: 16px;
+  --adm-radius-sm: 10px;
+  --adm-focus: 0 0 0 3px rgba(245, 180, 0, .28);
+}
+.dark { --adm-soft: #3a300c; --adm-line: #4d4220; }
+
+/* Page title */
+.view-stack > .page-header { align-items: flex-end; margin-bottom: 0; }
+.page-header .page-eyebrow { margin: 0; font-size: 11px; font-weight: 800; letter-spacing: .16em; color: #b17d00; }
+.dark .page-header .page-eyebrow { color: var(--adm-accent); }
+.page-header h1 { margin: 4px 0 2px; font-size: 28px; font-weight: 800; letter-spacing: -.02em; color: var(--adm-ink); }
+.page-header .page-subtitle { margin: 0; font-size: 14px; color: var(--adm-muted); }
+.page-header > :last-child:not(:first-child) { gap: 8px; }
+
+/* Cards */
+.surface-card, .metric-card, .ov-card { border: 1px solid var(--adm-line); border-radius: 18px; box-shadow: none; }
+.surface-card { padding: 18px; }
+.surface-heading h2, .surface-card > h2, .chart-card h2 { font-size: 16px; font-weight: 800; color: var(--adm-ink); }
+
+/* KPI cards (Dashboard metrics) behave like the Orders summary cards */
+.metric-card { display: flex; flex-direction: column; gap: 6px; padding: 16px; min-height: 0; background: var(--surface); transition: transform .15s, box-shadow .15s; }
+.metric-card:hover { transform: translateY(-2px); box-shadow: 0 10px 24px rgba(51, 38, 0, .08); }
+.metric-card > strong { font-size: 24px; font-weight: 800; color: var(--adm-ink); }
+.metric-icon { width: 40px; height: 40px; border-radius: 12px; }
+.metric-label { font-size: 12px; color: var(--adm-muted); }
+
+/* Buttons */
+.view-stack .ant-btn, .ant-drawer .ant-btn, .ant-modal .ant-btn { border-radius: var(--adm-radius-sm); font-weight: 600; }
+.view-stack .ant-btn-lg, .ant-drawer .ant-btn-lg { height: 44px; }
+.view-stack .ant-btn-primary, .ant-drawer .ant-btn-primary, .ant-modal .ant-btn-primary { font-weight: 700; }
+
+/* Inputs and filters */
+.view-stack .ant-input, .view-stack .ant-input-affix-wrapper, .view-stack .ant-select-selector, .view-stack .ant-picker,
+.ant-drawer .ant-input, .ant-drawer .ant-input-affix-wrapper, .ant-drawer .ant-select-selector, .ant-drawer .ant-picker,
+.ant-modal .ant-input, .ant-modal .ant-select-selector { border-radius: var(--adm-radius-sm) !important; }
+.view-stack .ant-input-affix-wrapper, .view-stack .ant-select:not(.ant-select-sm) .ant-select-selector, .view-stack .ant-picker { min-height: 38px; }
+.filter-toolbar, .orders-toolbar { gap: 10px; }
+
+/* Tables */
+.view-stack .ant-table { border-radius: 14px; overflow: hidden; }
+.view-stack .ant-table-thead > tr > th { background: #fbf8ef !important; color: var(--adm-muted) !important; font-size: 12px !important; font-weight: 700 !important; letter-spacing: .02em; }
+.dark .view-stack .ant-table-thead > tr > th { background: var(--canvas) !important; }
+.view-stack .ant-table-tbody > tr > td { border-bottom-color: var(--adm-line) !important; }
+.view-stack .ant-table-tbody > tr:hover > td { background: #fffbeb !important; }
+.dark .view-stack .ant-table-tbody > tr:hover > td { background: var(--adm-soft) !important; }
+.table-subtext { color: var(--adm-muted); }
+.ant-pagination .ant-pagination-item { border-radius: 8px; }
+.ant-pagination .ant-pagination-item-active { border-color: var(--adm-accent); background: var(--adm-soft); }
+.ant-pagination .ant-pagination-item-active a { color: var(--adm-ink); font-weight: 700; }
+
+/* Compact lists (dashboard, master data) */
+.compact-row { padding: 12px 0; border-bottom-color: var(--adm-line); }
+.compact-row-copy strong { font-size: 13px; color: var(--adm-ink); }
+.compact-row-copy small { font-size: 12px; }
+
+/* Tabs: same underline style as the Orders queues */
+.view-stack .ant-tabs-nav::before, .ant-drawer .ant-tabs-nav::before { border-bottom-color: var(--adm-line) !important; }
+.view-stack .ant-tabs-tab, .ant-drawer .ant-tabs-tab { font-weight: 600; color: var(--adm-muted); }
+.view-stack .ant-tabs-tab-active .ant-tabs-tab-btn, .ant-drawer .ant-tabs-tab-active .ant-tabs-tab-btn { color: var(--adm-ink) !important; }
+.view-stack .ant-tabs-ink-bar, .ant-drawer .ant-tabs-ink-bar { background: var(--adm-accent) !important; height: 2px !important; }
+.view-stack .ant-segmented { border-radius: 999px; padding: 3px; }
+.view-stack .ant-segmented-item { border-radius: 999px; }
+.view-stack .ant-segmented-item-selected { background: var(--adm-ink); color: var(--adm-accent); }
+
+/* Status tags become rounded pills */
+.view-stack .ant-tag, .ant-drawer .ant-tag { border: 0; border-radius: 999px; padding: 2px 10px; font-size: 12px; font-weight: 700; }
+
+/* Drawers and modals */
+.ant-drawer-content { border-radius: 0; }
+.ant-drawer-header { border-bottom-color: var(--adm-line) !important; }
+.ant-drawer-title { font-size: 18px; font-weight: 800; color: var(--adm-ink); }
+.ant-drawer-footer { border-top-color: var(--adm-line) !important; padding: 12px 20px; }
+.ant-drawer .drawer-section-title { font-size: 15px; font-weight: 800; color: var(--adm-ink); }
+.ant-modal .ant-modal-content { border-radius: 18px; }
+.ant-modal .ant-modal-title { font-size: 17px; font-weight: 800; color: var(--adm-ink); }
+.ant-descriptions-bordered .ant-descriptions-view { border-radius: 12px; overflow: hidden; border-color: var(--adm-line); }
+.ant-descriptions-bordered .ant-descriptions-item-label { background: #fbf8ef; color: var(--adm-muted); font-weight: 600; }
+.dark .ant-descriptions-bordered .ant-descriptions-item-label { background: var(--canvas); }
+.ant-alert { border-radius: 12px; }
+
+/* Keyboard focus is visible everywhere */
+.view-stack .ant-btn:focus-visible, .ant-drawer .ant-btn:focus-visible { box-shadow: var(--adm-focus) !important; }
+
+@media (max-width: 640px) {
+  .page-header h1 { font-size: 22px; }
+  .view-stack > .page-header { align-items: flex-start; }
+  .surface-card { padding: 14px; border-radius: 16px; }
+  .metric-card > strong { font-size: 20px; }
+}
+@media (prefers-reduced-motion: reduce) { .metric-card, .metric-card:hover { transition: none; transform: none; } }
